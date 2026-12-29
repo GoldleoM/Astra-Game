@@ -7,7 +7,7 @@ const length=4000
 const sideAt=d=>d>=605&&d<1685?1:-1
 const trace=[]
 for(let d=0;d<=length;d+=2){
-  const t=d<150?Math.sqrt(d/6):5+(d-150)/60
+  const t=d<150?Math.sqrt(d/6):5+(d-150)*78/3850
   const x=sideAt(d)*(fork(d)+9-3.6*(2.8+1.45*Math.cos(d/155)))
   trace.push([Math.round(t*1000),d*1000,Math.round(x*1000),0,0,0,0,0,+(d%840<145)])
 }
@@ -16,7 +16,7 @@ const away={d:-500,x:0,speed:0}
 // A slow convoy spans five lanes. The only opening is four lanes away.
 function passConvoy(level){
   const c=cpuDriver(1,level)
-  c.speed=55
+  c.speed=45
   const cars=Array.from({length:5},(_,lane)=>({
     d:186,lane,dir:1,speed:13,mass:1600,vx:0,vd:0,offset:0,
     rotation:0,yawRate:0,contact:0,scrape:0
@@ -34,17 +34,17 @@ function passConvoy(level){
 }
 const convoy=passConvoy(1.18)
 console.log('Convoy',convoy)
-assert.ok(convoy&&convoy.lane>4.78&&convoy.low>=50&&!convoy.contacts)
+assert.ok(convoy&&convoy.lane>4.78&&convoy.low>=42&&!convoy.contacts)
 for(const level of [1,.84]){
   const result=passConvoy(level)
   assert.ok(result&&result.lane>4.78&&result.low>30&&!result.contacts)
 }
 const cutIn=cpuDriver(1,1.18)
-cutIn.speed=55;cutIn.planIn=.08;cutIn.blocker=null
+cutIn.speed=44;cutIn.planIn=.08;cutIn.blocker=null
 const obstacle={dir:1,d:64,speed:18,lane:1,goal:1,x:spine(64)-fork(64)-5.4}
 advanceField([cutIn],away,[obstacle],1,1/180,length)
 assert.notEqual(cutIn.goal,1)
-assert.ok(Math.abs(cutIn.lane-1)<.001&&cutIn.speed>=55)
+assert.ok(Math.abs(cutIn.lane-1)<.001&&cutIn.speed>=44)
 function simulate(difficulty,traffic=false,slot=1,samples=trace){
   const c=cpuDriver(slot,difficulty,samples),dt=1/90
   const fleet=traffic?Array.from({length:20},(_,i)=>({
@@ -74,9 +74,12 @@ function simulate(difficulty,traffic=false,slot=1,samples=trace){
 const hard=simulate(1.18),passing=simulate(1.18,true),medium=simulate(1)
 const stock=simulate(1.18,false,0,null)
 console.log({reference,hard,passing,medium,stock})
-assert.ok(hard.seconds<reference&&hard.seconds<medium.seconds)
+const grid=[1,2,3].map(slot=>simulate(1.18,false,slot).seconds)
+console.log('Hard at 1:23',grid)
+assert.ok(Math.min(...grid)>=reference-4&&Math.min(...grid)<reference+1&&Math.max(...grid)<reference+6)
+assert.ok(hard.seconds<medium.seconds)
 assert.ok(hard.routeMatch>=98)
-assert.ok(passing.seconds<reference&&passing.routeMatch>80&&passing.passed>=18&&!passing.hits)
+assert.ok(passing.seconds<reference+7&&passing.routeMatch>80&&passing.passed>=18&&!passing.hits)
 for(const run of [hard,passing,stock]){
   assert.ok(run.firstBoost<10&&run.lastBoost>length-220)
   assert.ok(run.nitroSeconds>12&&run.nitroSeconds<=(1+run.seconds*.067)/.337+.1)

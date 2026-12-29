@@ -66,6 +66,7 @@ export function timeTrial(){
       ghost=runs.length?playback(runs[0]):null
       cpus=[]
       for(let slot=ghost?1:0;slot<4;slot++)cpus.push(cpuDriver(slot,level,runs[slot]))
+      for(const c of cpus)c.benchmark=race.previousBest
       race.field=ghost?[ghost,...cpus]:cpus
     },
     leave(){

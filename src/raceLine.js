@@ -111,12 +111,16 @@ function plan(c,s,group,fleet,length){
   }
   // The recording measures forward road progress, not wheel speed.
   const curve=Math.max(Math.abs(bend),Math.abs(tangent(d+ahead*.55,branch)-tangent(d,branch)))
-  const base=57+8*skill
+  // Set a pace before the start. Never use the gap to the player to speed
+  // up a trailing car or slow a leader. Leave room for launch and nitro.
+  const benchmark=c.benchmark||c.sourceTime
+  const reference=benchmark?clamp(length/benchmark,46,54):48
+  const base=reference-5+5.15*skill
   const recorded=hint?hint.speed/Math.max(.79,Math.cos(tangent(d+ahead,branch))):base
-  const pace=clamp(base*.24+recorded*.76,base-2,69+skill*3)
-  const cap=77-Math.max(0,curve-.25)*(11-3*skill)
+  const pace=base+clamp((recorded-reference)*.28,-2.4,1.4)
+  const cap=base+12-Math.max(0,curve-.25)*(13-3*skill)
   c.targetSpeed=Math.min(limit,pace,cap)
-  c.boostSpeed=Math.min(limit,pace+15,cap)
+  c.boostSpeed=Math.min(limit,pace+10,cap)
   c.brakingLimit=Math.min(limit,cap)
   const straight=curve<.39
   const exit=Math.abs(tangent(d-32,branch)-tangent(d,branch))>curve+.1
@@ -163,7 +167,7 @@ export function raceAcceleration(c,s,group,fleet,time,dt,length){
   c.boost=clamp(c.boost+dt*(c.boosting?-.27:.067),0,1)
   const target=c.boosting?c.boostSpeed:c.targetSpeed
   if(!hard)return clamp((target-c.speed)*1.44,-17,(6+c.skill*3.9)*c.difficulty+(c.boosting?8:0))
-  const power=10.6+c.skill*1.9-.061*c.speed+(c.boosting?11:0)
+  const power=9.3+c.skill*1.7-.061*c.speed+(c.boosting?9:0)
   // Lift off after a burst. Only brake hard for traffic or a corner.
-  return clamp((target-c.speed)*2.3,c.speed>c.brakingLimit?-22:-3.1,power)
+  return clamp((target-c.speed)*2.3,c.speed>c.brakingLimit?-22:-5,power)
 }
