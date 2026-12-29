@@ -33,11 +33,11 @@ const astraFiles=await Promise.all(assets.map(async url=>{
   const data=new Uint8Array(await response.arrayBuffer())
   label.textContent=++n===assets.length?'Preparing Neon Harbor…':'Loading vehicle and sounds '+Math.floor(n/assets.length*100)+'%'
   return data
-})).catch(err=>{label.textContent='Download interrupted. Refresh to retry.';throw err})
+})).catch(err=>{label.textContent='Download interrupted. Refresh to retry.';throw err});
 `
 writeFileSync(dir+'/game.js',bootstrap+readFileSync(dir+'/game.js','utf8'))
 const notices=['three','@fontsource/barlow','@fontsource/barlow-condensed'].map(name=>readFileSync('node_modules/'+name+'/LICENSE','utf8')).join('\n\n')
-writeFileSync(dir+'/licenses.txt',readFileSync('CREDITS.md','utf8')+'\n'+notices)
+writeFileSync(dir+'/licenses.txt',readFileSync('CREDITS.md','utf8')+'\n'+notices+'\n'+readFileSync('node_modules/meshoptimizer/LICENSE.md','utf8'))
 const html=readFileSync('src/page.html','utf8')
   .replace('<style>/*STYLE*/</style>','<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">')
   .replace('<script>/*SCRIPT*/</script>','<script type="module" src="/game.js"></script>')
