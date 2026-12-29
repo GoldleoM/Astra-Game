@@ -146,6 +146,7 @@ export function lighting(scene,renderer){
 }
 
 export function film(renderer,scene,camera){
+  const mobile=matchMedia('(pointer:coarse)').matches
   const target=(w,h,samples,depth)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,samples,
     depthTexture:depth?new T.DepthTexture(w,h,T.UnsignedIntType):null})
   let buffer=target(1,1,2,false),other=null,pending=false,multiplier=1,step=0
@@ -156,6 +157,7 @@ export function film(renderer,scene,camera){
   const quad=new T.PlaneGeometry(2,2)
   uniforms.prism={value:new T.Vector3()}
   uniforms.boost={value:0}
+  uniforms.shutter={value:mobile?.62:1}
   uniforms.pan={value:new T.Vector2()}
   let prevYaw,prevTilt
   const basicVertex=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -191,7 +193,7 @@ export function film(renderer,scene,camera){
     uniform sampler2D screenTex,rays;
     uniform float velocity,flare,dark;
     uniform vec3 prism;
-    uniform float boost;
+    uniform float boost,shutter;
     uniform vec2 px,sunUV,pan;
     // Grade in linear light, before the final sRGB conversion. Keep the
     // exposure fixed so passing signs can't change the whole scene.
@@ -263,7 +265,7 @@ export function film(renderer,scene,camera){
         float mask=(1.-smoothstep(.26,.37,abs(d.x)))*(1.-smoothstep(.53,.65,v.y));
         c=mix(c,mix(aa,.25*(nw+ne+sw+se),.45),mask*.67*smoothstep(.035,.33,length(grad)));
       }
-      vec2 trail=d*amt+pan*(.36+.64*smoothstep(.1,.53,length(d)))*(1.-body*(1.-smoothstep(.45,.56,v.y)));
+      vec2 trail=shutter*(d*amt+pan*(.36+.64*smoothstep(.1,.53,length(d)))*(1.-body*(1.-smoothstep(.45,.56,v.y))));
       if(length(trail)>.0005){
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
         float sum=1.;
@@ -363,7 +365,7 @@ export function film(renderer,scene,camera){
     render(speed,trippy,time,surge,d,root){
       if(other)[buffer,other]=[other,buffer]
       uniforms.screenTex.value=buffer.texture
-      uniforms.prism.value.set(+trippy,time,surge)
+      uniforms.prism.value.set(trippy?(mobile?.23:1):0,time,surge)
       uniforms.velocity.value=speed/59
       renderer.setRenderTarget(buffer)
       renderer.render(scene,camera)

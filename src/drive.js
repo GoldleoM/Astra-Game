@@ -84,7 +84,8 @@ export function cameraRig(camera,car,lights){
     const surge=spring('surge',clamp(s.ax*.028,-.27,.32),8.4,.91)
     const sway=spring('sway',clamp(-s.ay*.014-s.lateral*.011,-.25,.25),8.5,1)*(1-manual)
     const lift=spring('lift',s.groundY+s.heave*.32,24,1)
-    const radius=max(5.08,(mode===1?9.35:6.02)+portrait*3.2+pull*.24-.39*lens+surge+view.zoom+(phone?.86:0))
+    const wide=phone&&camera.aspect>1.65
+    const radius=max(5.08,(mode===1?9.35:6.02)+portrait*3.2+pull*.24-.39*lens+surge+view.zoom+(phone?(wide?.48:.86):0))
     const closePolice=s.chase?.active&&!view.rear?clamp((13-s.chase.distance)/6,0,1):0
     const back=hood?-1.23:(radius-.76*closePolice)*cos(view.pitch)
     const up=hood?1.21:(mode===1?3.54:1.68)+portrait*.83+.19*lens+radius*sin(view.pitch)
@@ -115,9 +116,19 @@ export function cameraRig(camera,car,lights){
     camera.position.y=max(height(d-camera.position.z)+.49,camera.position.y)
     const look=hood?s.yaw+angle:theta+ahead-sway*.085
     camera.fov=hood?66+16*lens+7*pull:49+(close?12:16)*lens+4*pull+portrait*13
+    // On long phone screens keep the horizontal framing stable when the
+    // browser bars disappear, including during boost and in hood view.
+    if(wide){
+      const halfWidth=hood?1.02+.13*lens+.04*pull:.83+(close?.16:.19)*lens+.05*pull
+      camera.fov=2*Math.atan(halfWidth/camera.aspect)*180/PI
+    }
     camera.updateProjectionMatrix()
     const slope=(.78*grade(d)+.22*grade(d+12))*cos(angle)
-    const tilt=hood?.035:mode===1?.174:.068
+    let tilt=hood?.035:mode===1?.174:.068
+    if(wide&&!hood){
+      const lowerEdge=Math.atan2((close?1.68:3.54)+.19*lens,Math.max(1,radius-closePolice*.76-2.37))
+      tilt=max(tilt,lowerEdge-.79*camera.fov*PI/360)
+    }
     const roll=spring('roll',s.roll,7.2,1)*.056
     const pitch=spring('pitch',s.bodyPitch,7.6)*.16
     camera.rotation.set(slope-tilt-view.pitch*.965+pitch,-look,hood?s.roll*.72:roll,'YXZ')

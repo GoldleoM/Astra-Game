@@ -51,12 +51,19 @@ async function main(){
   let gen=1,baseFrames=0,baseFps=0,generated=0,accumulated=0,rw=0,rh=0
   let boostKick=0,boostWasOn=false
   let start=performance.now(),last=start,frames=0,fps=0,stats=false,dirty=true
+  let surface=''
   function size(){
-    const width=Math.max(1,$('game').clientWidth),height=Math.max(1,$('game').clientHeight)
-    const pixelRatio=phone.touch?Math.min(devicePixelRatio,[3,2.4,2,3][quality],Math.sqrt([3500000,2100000,1550000,5000000][quality]/(width*height))):Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(width*height)))
-    renderer.setPixelRatio(pixelRatio)
-    renderer.setSize(width,height,false)
+    const {width,height}=$('game').getBoundingClientRect()
+    if(width<2||height<2)return
+    const key=[width,height,devicePixelRatio,quality,scale,gen].join('/')
+    if(surface===key)return
+    surface=key
+    const ceiling=phone.touch?[3,2.6,2.25,3]:[1.6,1.25,1,2.5]
+    const budget=phone.touch?[3500000,2250000,1680000,5000000]:[4150000,2100000,1100000,8294400]
+    const pixelRatio=Math.min(devicePixelRatio,ceiling[quality],Math.sqrt(budget[quality]/(width*height)))
+    renderer.setDrawingBufferSize(width,height,pixelRatio)
     camera.aspect=width/height
+    camera.updateProjectionMatrix()
     rw=Math.max(4,Math.round(gl.drawingBufferWidth*scale))
     rh=Math.max(4,Math.round(gl.drawingBufferHeight*scale))
     post.resize(rw,rh,quality===3?4:quality===0?2:0,gen,scale<1)
@@ -76,7 +83,13 @@ async function main(){
     cancelAnimationFrame(resizeFrame)
     resizeFrame=requestAnimationFrame(size)
   }
-  addEventListener('resize',resize)
+  // WebKit can finish laying out the standalone viewport after a rotation
+  // event. Observe the actual play surface as well as the browser viewport.
+  const observer=new ResizeObserver(resize)
+  observer.observe($('game'))
+  for(const event of ['resize','orientationchange','pageshow','fullscreenchange','webkitfullscreenchange']){
+    addEventListener(event,resize)
+  }
   window.visualViewport?.addEventListener('resize',resize)
   for(const event of ['selectstart','contextmenu','gesturestart','gesturechange']){
     document.addEventListener(event,e=>{
