@@ -79,6 +79,7 @@ export function controls(canvas,actions){
       if(tap(2))actions.reset()
       if(tap(11))center()
       if(tap(4))actions.prism()
+      if(tap(13))actions.pace()
       const x=axis(p.axes[2],.15),y=axis(p.axes[3],.15)
       if(x||y)look(x*3.45*dt,y*1.86*dt)
     }
@@ -98,8 +99,8 @@ export function controls(canvas,actions){
   function feedback(s,now){
     if(s.crashPulse>0){
       // Repeated contacts during a scrape should not restart the first hit.
-      if(now-crashAt>245||s.crashPulse>force+.15){
-        crashAt=now;force=s.crashPulse;side=s.crashSide;next=0
+      if(now-crashAt>360||s.crashPulse>force+.15){
+        crashAt=now;force=unit(.43+.85*s.crashPulse);side=s.crashSide;next=0
       }
       s.crashPulse=0
     }
@@ -113,26 +114,29 @@ export function controls(canvas,actions){
     const slide=unit(abs(s.slip)*4.2)*ground
     const age=now-crashAt
     const shiftKick=unit((shift-now)/92)*moving
-    const engine=(.13+.21*rpm+.23*s.pedal)*(.79+.21*sin(now*(.021+.015*rpm)))*moving
+    const engine=(.018+.033*rpm+.031*s.pedal)*(.79+.21*sin(now*(.021+.015*rpm)))*moving
     const brakes=unit(s.braking*1.25-.23)*ground*(sin(now*.076)>0?1:.24)
     const curb=(s.curbPulse||0)*ground
     const pull=unit(s.ax/10)*moving
-    const bedStrong=unit(.12*moving+.13*engine+curb*.88+rough*.39+shiftKick*1.2+.48*pull+.47*slide+(s.boosting?.46:0))
+    const bedStrong=unit(.013*moving+.09*engine+curb*.88+rough*.39+shiftKick*1.2+.12*pull+.47*slide+(s.boosting?.46:0))
     const bedWeak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+curb*.55)
     // Short hard strike, a gap for the motors to spin down, then a
     // bass-heavy second hit. Ease road vibration back in during the decay.
-    const strike=age<65
-    const tail=unit((age-207)/230)
-    const hit=strike?force:age<123?0:force*(1-tail)**2
+    const strike=age<108
+    const tail=unit((age-342)/290)
+    const hit=strike?force:age<175?0:force*(1-tail)**2
     const bed=force>0?tail:1
     const strong=unit(bed*bedStrong+hit)
     const weak=unit(bed*bedWeak+hit*(strike?1:.27))
     const snap=hit*(strike?1:.49)
     const left=unit(bed*(brakes*1.25+curb*.64+slide*.32)+snap*(.63-.37*side))
-    const right=unit(bed*(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0))+snap*(.63+.37*side))
+    const right=unit(bed*(spin*1.19+pull*.12+shiftKick*.85+(s.boosting?.63:0))+snap*(.63+.37*side))
     if(max(strong,weak)<.015)return stop()
-    next=strike?crashAt+123:now+32;last=now
-    const type=trigger?'trigger-rumble':'dual-rumble'
+    const rebound=age>=175&&age<342
+    next=strike?crashAt+175:rebound?crashAt+342:now+32;last=now
+    // Some Xbox drivers expose trigger rumble but ignore the grip channels
+    // on that path. Send both heavy pulses directly to the grip motors.
+    const type=trigger&&!(age<342&&actuator.effects?.includes('dual-rumble'))?'trigger-rumble':'dual-rumble'
     const fallback=()=>{
       if(last!==now)return
       if(trigger)trigger=false
@@ -141,7 +145,7 @@ export function controls(canvas,actions){
     }
     try{
       running=true
-      actuator.playEffect(type,{duration:strike?65:82,startDelay:0,strongMagnitude:strong*level,weakMagnitude:weak*level,leftTrigger:left*level,rightTrigger:right*level})?.catch(fallback)
+      actuator.playEffect(type,{duration:strike?108:rebound?170:82,startDelay:0,strongMagnitude:strong*level,weakMagnitude:weak*level,leftTrigger:left*level,rightTrigger:right*level})?.catch(fallback)
     }catch{fallback()}
     rough=0
   }

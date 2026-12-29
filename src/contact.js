@@ -58,5 +58,6 @@ export function resolveContact(s,c){
     c.contact=Math.min(1.3,.21+closing*.028)
     c.dive=clamp(advance*.003,-.036,.036)
     if(c.dir<0||closing>9)c.goal=clamp(Math.round(c.lane)-c.dir*Math.sign(nx||1),0,5)
+    return true
   }
 }

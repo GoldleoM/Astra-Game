@@ -14,6 +14,12 @@ const emit=(name,data)=>{
   writeFileSync(join(dir,url),data)
   return url
 }
+const logo=readFileSync('src/page.html','utf8').match(/class="brand"><svg[^>]*><path d="([^"]+)/)[1]
+const icon=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88"><rect width="88" height="88" fill="#080e20"/><path transform="translate(12 23)" fill="#ff681c" d="'+logo+'"/></svg>')
+for(const n of [180,512])await sharp(icon,{density:600}).resize(n,n).png().toFile(dir+'/astra-'+n+'.png')
+writeFileSync(dir+'/manifest.webmanifest',JSON.stringify({name:'Astra Night Run',short_name:'Astra',start_url:'/',scope:'/',
+  display:'standalone',display_override:['fullscreen','standalone'],theme_color:'#080e20',background_color:'#080e20',
+  icons:[{src:'/astra-512.png',sizes:'512x512',type:'image/png'}]}))
 const names=[]
 const binaries={name:'binary-assets',setup(b){
   b.onLoad({filter:/\.(bin|glb|wav|mp3|png|webp|jpeg|jpg)$/},async a=>{
@@ -53,7 +59,7 @@ writeFileSync(dir+'/game.js',bootstrap+readFileSync(dir+'/game.js','utf8'))
 const notices=['three','@fontsource/barlow','@fontsource/barlow-condensed'].map(name=>readFileSync('node_modules/'+name+'/LICENSE','utf8')).join('\n\n')
 writeFileSync(dir+'/licenses.txt',readFileSync('CREDITS.md','utf8')+'\n'+notices+'\n'+readFileSync('node_modules/meshoptimizer/LICENSE.md','utf8'))
 const html=readFileSync('src/page.html','utf8')
-  .replace('<style>/*STYLE*/</style>','<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">')
+  .replace('<style>/*STYLE*/</style>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/astra-180.png"><link rel="icon" href="/astra-180.png"><link rel="stylesheet" href="/style.css">')
   .replace('<script>/*SCRIPT*/</script>','<script type="module" src="/game.js?v='+createHash('sha256').update(readFileSync(dir+'/game.js')).digest('hex').slice(0,12)+'"></script>')
 writeFileSync(dir+'/index.html',html)
 

@@ -30,6 +30,8 @@ The [architecture prompts](assets/architecture-prompts.md) document the three ad
 
 ## Sound effects
 
+The crash, thunder, rain, nitro ignition, braking and police siren effects were generated with OpenAI Sound. They were trimmed, resampled and mixed in Web Audio, with crossfades for looping effects.
+
 - [Performance Cars](https://muted.io/performance-cars/) by muted.io, CC0. Seven stereo loops were cut from the field recording preview, pitch-stabilized, filtered and crossfaded with `tools/motor.py`. The layers respond to RPM, throttle, gear shifts and overrun. [Car engine start 01](https://opengameart.org/content/car-engine-start-01) by looneybits, CC0.
 - [Car Tire Squeal Skid Loop](https://opengameart.org/content/car-tire-squeal-skid-loop) by qubodup, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Pitch and level vary with slip and speed.
 - Ignition and skid files sourced via the [OpenGameArt mirror and attribution list](https://huggingface.co/datasets/harpreetsahota/grand-theft-gpu-assets/blob/main/audio-opengameart/ATTRIBUTION.md).

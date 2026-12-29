@@ -13,7 +13,7 @@ export const sunDir=new T.Vector3(-.303,.211,-1).normalize()
 export const lensFlare={value:1}
 export const lights={value:new T.Vector4()}
 const citySky={value:null},dark={value:0},cloudTime={value:0},cloudMap={value:null}
-Object.assign(fx,{dark,citySky,cloudTime,cloudMap})
+Object.assign(fx,{dark,citySky,cloudTime,cloudMap,storm:{value:new T.Vector3(1,0,0)}})
 export const enabled=n=>switches[n].value===1
 
 export async function loadTextures(){
@@ -44,6 +44,7 @@ const skyFn=`
 uniform sampler2D citySky;
 uniform sampler2D cloudMap;
 uniform float cloudTime;
+uniform vec3 storm;
 uniform float dark;
 uniform vec3 sun;
 vec3 skyColor(vec3 r){
@@ -52,13 +53,30 @@ vec3 skyColor(vec3 r){
   if(dark>.5){
     float s=1.-abs(mod(.5+az*.399,2.)-1.);
     vec3 col=texture2D(citySky,vec2(s,clamp(.13+1.53*el,.04,1.))).rgb;
-    vec2 p=.014*r.xz/max(.18,r.y)+vec2(.00028,.00014)*cloudTime;
+    vec2 p=.011*r.xz/max(.095,r.y)+vec2(.00028,.00014)*cloudTime;
     float n=.52*texture2D(cloudMap,p).r+.25*texture2D(cloudMap,p*2.08).r+
       .14*texture2D(cloudMap,p*4.35).r+.075*texture2D(cloudMap,p*8.23).r+
       .04*texture2D(cloudMap,p*16.7).r;
-    vec3 storm=mix(vec3(.009,.013,.05),mix(vec3(.043,.112,.196),vec3(.135,.045,.142),.5+.5*r.x),
+    vec3 clearSky=mix(vec3(.009,.013,.05),mix(vec3(.043,.112,.196),vec3(.135,.045,.142),.5+.5*r.x),
       smoothstep(.34,.75,n)*(1.-.56*r.y));
-    return mix(col*.77,storm,smoothstep(.31,.69,el));
+    vec2 wind=vec2(cloudTime*.0014,-cloudTime*.00082);
+    float wisps=texture2D(cloudMap,p*7.3+wind+vec2(n*.018)).r;
+    float ridge=smoothstep(.27,.80,n+.14*(wisps-.5));
+    vec3 overcast=mix(vec3(.002,.004,.012),vec3(.079,.114,.196),ridge*ridge);
+    float dx=atan(sin(az-storm.z),cos(az-storm.z));
+    float flash=storm.y*exp(-2.8*dx*dx);
+    overcast+=vec3(.52,.66,1.)*flash*(.27+ridge);
+    vec3 sky=mix(col*(.77-.18*storm.x),mix(clearSky,overcast,storm.x),smoothstep(.31-.247*storm.x,.69-.52*storm.x,el));
+    if(flash>.008&&el>.07){
+      float bend=.12*(texture2D(cloudMap,vec2(el*.045,storm.z)).r-.5)
+          +.033*(texture2D(cloudMap,vec2(el*.34,storm.z)).r-.5)
+          +.008*(texture2D(cloudMap,vec2(el*1.14,storm.z)).r-.5);
+      float dist=abs(dx+bend-.1*el);
+      float branch=abs(dx+bend*.77-.1*el+.68*max(0.,.257-el));
+      sky+=vec3(.53,.69,1.)*flash*2.7*exp(-branch*470.)*smoothstep(.11,.18,el)*(1.-smoothstep(.23,.26,el));
+      sky+=vec3(.62,.74,1.)*flash*(2.*exp(-dist*55.)+10.*exp(-dist*580.))*smoothstep(.07,.19,el)*(1.-smoothstep(.44,.68,el));
+    }
+    return sky;
   }
   return vec3(.01,.03,.08);
 }`
@@ -93,20 +111,26 @@ export function lighting(scene,renderer){
   scene.add(key,key.target,skyLight)
   const blue=new T.PointLight(0x167fff,1,15,1.7),pink=new T.PointLight(0xff1764,1,15,1.7)
   scene.add(blue,pink)
-  return (x,quality,night,d,time)=>{
+  return (x,quality,night,d,time,chase)=>{
     cloudTime.value=time
     dark.value=night?1:0
     scene.fog.density=night?.00194:.00153
     scene.fog.color.setHex(night?0x27375e:0x7496af)
     skyLight.color.setHex(night?0x98c6ff:0xc4dcff)
     skyLight.groundColor.setHex(night?0x392445:0xb4bfd6)
-    skyLight.intensity=night?.61:1.16
-    key.intensity=night?1.12:3.08
+    const storm=fx.storm.value
+    skyLight.intensity=.61-.16*storm.x+1.62*storm.y
+    key.intensity=1.12-.19*storm.x+4.4*storm.y
     key.color.setHex(night?0x8eb2ff:0xffdfb0)
     blue.position.set(x-4,3.6,2+Math.sin(d*.118)*3)
     pink.position.set(x+4,3.8,2+Math.cos(d*.118)*3)
     blue.intensity=night?31+Math.sin(d*.23)*15:0
     pink.intensity=night?27+Math.cos(d*.21)*13:0
+    if(chase?.active){
+      const glow=155/(1+(chase.distance/21)**2)
+      blue.intensity+=glow*chase.pulse
+      pink.intensity+=glow*(1-chase.pulse)
+    }
     key.target.position.set(x,0,-19)
     key.position.copy(key.target.position).addScaledVector(sunDir,110)
     renderer.shadowMap.enabled=enabled(5)

@@ -3,21 +3,25 @@ import {chassis,stepChassis} from './physics'
 import {heading,point,grade,height,cos,sin,clamp,abs,PI,min,max,route} from './world'
 import {fork,road,medianOpen} from './streets'
 export const initial=()=>({...chassis(),d:0,speed:0,x:route===3?-fork(0)-1.8:0,steer:0,lateral:0,yaw:heading(0),gear:1,rpm:.12,
-  pitch:0,bounce:0,alt:0,vy:0,air:0,impact:0,hit:0,crashPulse:0,crashSide:0,grip:1,boost:1,brake:false,
+  pitch:0,bounce:0,alt:0,vy:0,air:0,impact:0,hit:0,crashPulse:0,crashSide:0,grip:1,boost:1,brake:false,pace:0,
   reverse:false,reverseHold:0,snow:true,slow:true,throttle:false,boosting:false,curbPulse:0,groundY:0,shift:0,pedal:0,braking:0})
 export const slowFactor=s=>s.air>0&&s.slow?.41:1
 export function advance(s,keys,dt,pad={}){
   const key=k=>keys.has(k)
   const damp=(a,b,k)=>T.MathUtils.damp(a,b,k,dt)
   const steer=Number(key('KeyD')||key('ArrowRight'))-Number(key('KeyA')||key('ArrowLeft'))||(pad.steer||0)
-  const gas=key('KeyW')||key('ArrowUp')?1:pad.gas||0,brake=key('KeyS')||key('ArrowDown')?1:pad.brake||0,skid=key('Space')||!!pad.skid
+  const request=key('KeyW')||key('ArrowUp')?1:pad.gas||0,brake=key('KeyS')||key('ArrowDown')?1:pad.brake||0,skid=key('Space')||!!pad.skid
   const held=key('ShiftLeft')||key('ShiftRight')||!!pad.boost
   if(!held||s.boost>.32)s.empty=false
   if(s.boost<.001)s.empty=true
+  const boost=held&&!s.empty&&s.forward>2&&!brake&&!skid
+  const limit=boost?0:s.pace/3.6
+  const gentle=limit>0&&!s.reverse&&request>0&&!skid
+  const target=limit*request
+  const gas=gentle?clamp((target-s.speed)*.19+.064,0,limit<6?.22:.35):request
   s.reverseHold=brake>.08&&s.forward<.28&&!gas&&!skid?s.reverseHold+dt:0
   if(s.reverseHold>.26)s.reverse=true
   if(s.forward>=-.12&&!brake)s.reverse=false
-  const boost=held&&!s.empty&&s.forward>2&&!brake&&!skid
   s.boosting=boost
   s.pedal=s.reverse?brake:boost?1:gas;s.braking=s.reverse?gas:brake
   s.throttle=s.pedal>.02;s.brake=s.braking>.045||skid
@@ -32,10 +36,10 @@ export function advance(s,keys,dt,pad={}){
   const rpm=clamp(.125+.84*s.speed/speeds[s.gear],.115,1)
   s.rpm=damp(s.rpm,rpm,15)
   s.shift=oldGear!==s.gear?.107:max(0,(s.shift||0)-dt)
-  const power=gas*(11.65-.085*s.speed)*(s.shift>.042?.16:1)*(.88+.12*sin(PI*rpm))
+  const power=(gentle?gas:gas*(.46+.54*gas))*(11.65-.085*s.speed)*(s.shift>.042?.16:1)*(.88+.12*sin(PI*rpm))
   const drag=.65+.00155*s.speed*s.speed+shoulder*8+s.steer*s.steer*1.35
   const backing=gas||skid?12:brake?-brake*6.4+min(4.2,s.speed*.32):2.6
-  const acc=s.reverse?backing:(brake?-22*Math.pow(brake,.84):skid?-3.5:power+(boost?11:0))-drag
+  const acc=s.reverse?backing:(brake?-22*Math.pow(brake,.84):skid?-3.5:gentle?clamp((target-s.speed)*1.9,-3.6,limit<6?1.72:3.1)+drag:power+(boost?11:0))-drag
   stepChassis(s,dt,steer,acc,skid)
 
   s.hit=max(0,s.hit-dt*2.7);s.impact=max(0,s.impact-dt*2.5)
@@ -81,7 +85,8 @@ export function cameraRig(camera,car,lights){
     const sway=spring('sway',clamp(-s.ay*.014-s.lateral*.011,-.25,.25),8.5,1)*(1-manual)
     const lift=spring('lift',s.groundY+s.heave*.32,24,1)
     const radius=max(5.08,(mode===1?9.35:6.02)+portrait*3.2+pull*.24-.39*lens+surge+view.zoom+(phone?.86:0))
-    const back=hood?-1.23:radius*cos(view.pitch)
+    const closePolice=s.chase?.active&&!view.rear?clamp((13-s.chase.distance)/6,0,1):0
+    const back=hood?-1.23:(radius-.76*closePolice)*cos(view.pitch)
     const up=hood?1.21:(mode===1?3.54:1.68)+portrait*.83+.19*lens+radius*sin(view.pitch)
     const theta=hood?s.yaw:yaw+angle
     const ahead=hood?0:clamp((travel-yaw)*.18,-.032,.032)*(1-manual)
@@ -112,7 +117,7 @@ export function cameraRig(camera,car,lights){
     camera.fov=hood?66+16*lens+7*pull:49+(close?12:16)*lens+4*pull+portrait*13
     camera.updateProjectionMatrix()
     const slope=(.78*grade(d)+.22*grade(d+12))*cos(angle)
-    const tilt=hood?.035:mode===1?.174:.108
+    const tilt=hood?.035:mode===1?.174:.068
     const roll=spring('roll',s.roll,7.2,1)*.056
     const pitch=spring('pitch',s.bodyPitch,7.6)*.16
     camera.rotation.set(slope-tilt-view.pitch*.965+pitch,-look,hood?s.roll*.72:roll,'YXZ')

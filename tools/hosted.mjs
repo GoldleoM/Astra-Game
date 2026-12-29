@@ -20,6 +20,7 @@ try{
  try{
    await page.waitForSelector('#loading',{state:'hidden',timeout:90000})
    console.log('Ready after',Date.now()-start,'ms')
+   assert.equal(await page.inputValue('#weather'),'2')
    assert.equal(await page.locator('#route').count(),0)
    await page.keyboard.press('t')
    await page.keyboard.down('w')

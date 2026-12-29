@@ -3,7 +3,7 @@ import {lampStandard} from './lamp'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {point,heading,radial,center,PI} from './world'
-import {lights,enabled} from './graphics'
+import {lights,enabled,fx} from './graphics'
 import {architecture} from './architecture'
 
 // Wet asphalt uses a live planar view, warped by the aggregate and standing water.
@@ -12,6 +12,7 @@ function pavement(tex){
   mirror.position.set(0,0,-300)
   mirror.rotation.x=-Math.PI/2
   const material=mirror.material
+  Object.assign(material.uniforms,{storm:fx.storm,clock:fx.cloudTime})
   Object.assign(material.uniforms,{gravel:{value:tex.aggregate},pools:{value:tex.rough},d:{value:0},head:lights,reflectivity:{value:1}})
   material.vertexShader=material.vertexShader.replace('void main()', 'varying vec3 world;void main()').replace('vUv =','world=(modelMatrix*vec4(position,1.)).xyz;vUv =')
   material.fragmentShader=`
@@ -19,7 +20,30 @@ function pavement(tex){
   varying vec3 world;
   uniform sampler2D tDiffuse,gravel,pools;
   uniform float d,reflectivity;
+  uniform vec3 storm;
+  uniform float clock;
   uniform vec4 head;
+  // A damped wave train behind a moving crest. Each cell has its own
+  // impact phase and each new drop lands at a different point.
+  vec3 ripple(vec2 uv,float footprint,float phaseShift){
+    vec2 cell=floor(uv);
+    vec3 key=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+    key+=dot(key,key.yzx+33.33);
+    vec3 seed=fract((key.xxy+key.yzz)*key.zyx);
+    float cycle=clock*(1.22+.63*seed.z)+phaseShift+seed.x;
+    float age=fract(cycle);
+    vec2 center=.34+.32*fract(seed.yz+floor(cycle)*vec2(.618,.414));
+    vec2 delta=fract(uv)-center;
+    float r=length(delta);
+    float offset=r-age*(.28+.066*seed.y);
+    float width=.016+footprint*.37;
+    float front=exp(-offset*offset/(width*width));
+    float fade=(1.-smoothstep(.29,.348,r))*(1.-age)*(1.-smoothstep(.035,.195,footprint));
+    float train=sin(94.*offset)*exp(-abs(offset)*16.)*(1.-smoothstep(-.01,.028,offset));
+    float slope=(train+.72*front)*fade;
+    float crown=exp(-r*31.-age*19.);
+    return vec3(slope*delta/max(.001,r),fade*(front+.57*abs(train))+crown);
+  }
   void main(){
     float lon=d-world.z;
     float t=mod(lon,540.);
@@ -34,7 +58,19 @@ function pavement(tex){
     vec2 q=vUv.xy/vUv.w;
     vec2 n=(chip.gb-.5)*.062+vec2(.003,.02)*(rough-.54);
     float puddle=smoothstep(.45,.83,pool+.23*chip.r);
-    q+=n*near*(1.-puddle*.71);
+    float footprint=length(fwidth(vec2(world.x,lon)));
+    float splash=0.;
+    vec2 waves=vec2(0.);
+    if(storm.x>0.&&abs(world.z)<32.){
+      vec2 ground=vec2(world.x,lon);
+      vec3 wave=ripple(ground*1.69,footprint*1.69,0.);
+      wave+=ripple(mat2(.8,.6,-.6,.8)*ground*2.63+12.7,footprint*2.63,.57)*.79;
+      puddle=mix(puddle,1.,storm.x*.29);
+      float visibility=storm.x*(1.-smoothstep(9.,32.,abs(world.z)))*(.31+.69*puddle);
+      waves=wave.xy*visibility;
+      splash=wave.z*visibility;
+    }
+    q+=n*near*(1.-puddle*.79)+waves*vec2(.026,.049);
     vec3 reflection=vec3(0.);
     for(int i=-3;i<=3;i++){
       float f=float(i);
@@ -65,7 +101,10 @@ function pavement(tex){
     float off=abs(dot(delta,vec2(-head.w,head.z)));
     float beam=(1.-smoothstep(.14,1.,abs(off-.76)/max(.01,reach*.28)))*smoothstep(2.,5.,reach)*(1.-smoothstep(7.,41.,reach));
     c+=vec3(.16,.23,.36)*beam*(.1+chip.r+dash);
-    c+=reflectivity*reflection*(.13+.28*puddle+.13*chip.r+.12*(1.-near));
+    c+=reflectivity*reflection*(.14+.36*puddle+.13*chip.r+.16*(1.-near)+storm.x*.08+.54*splash);
+    vec3 glint=mix(vec3(.16,.46,.93),vec3(.96,.18,.59),.5+.5*sin(world.x*.76+lon*.25));
+    c+=glint*splash*(.17+.36*abs(waves.y))+.38*splash*beam;
+    c+=vec3(.16,.25,.45)*storm.y*(.2+pool*.53);
     c+=vec3(1.,.016,.012)*exp(-abs(reach+2.71)*1.87-abs(off-.65)*4.)*.39;
     c+=vec3(.022,.053,.139)*smoothstep(11.6,15.,abs(x));
     gl_FragColor=vec4(mix(c,vec3(.042,.062,.126),smoothstep(88.,360.,-world.z)),1.);
@@ -157,7 +196,8 @@ export async function metropolis(scene,tex){
           const baseX=center(s)+side*(shoulder+4.59+fork(s)+rand()*.41)
           const idx=(k*3+i+(side<0?3:0)+3000000)
           const home=idx%3===1,artDeco=!home&&idx%3===2
-          const floors=home?5+Math.floor(rand()*7):7+Math.floor(rand()**1.6*16)
+          const open=phase(s)>45&&phase(s)<278
+          const floors=open?2+Math.floor(rand()*3):home?5+Math.floor(rand()*7):7+Math.floor(rand()**1.6*16)
           const pitch=home?3.12:3.54,height=pitch*floors,top=height+4.72
           const skin=new T.Color(home?1:0,rand(),rand())
           const trim=home?0x81786c:artDeco?0x857767:0x364960
@@ -267,7 +307,7 @@ export async function metropolis(scene,tex){
           }
           // Set back the second row to make alleys readable from the main road.
           for(let j=0;j<3;j++){
-            const hh=(10+Math.floor(rand()*24))*3.54
+            const hh=(open?4+Math.floor(rand()*4):10+Math.floor(rand()*24))*3.54
             put(wall,s+6*j,side*(36+rand()*54),hh*.5,14+rand()*10,hh,18,new T.Color(0,rand(),rand()),angle)
           }
         }else{
@@ -293,7 +333,7 @@ export async function metropolis(scene,tex){
           }
         }
         if(span>4&&i%2===1){
-          const h=10+rand()**2*64
+          const h=phase(s)<328?6+rand()*5:10+rand()**2*43
           put(wall,s,0,h*.5,span*1.42,h,11,new T.Color(rand()>.76?1:0,rand(),rand()),-heading(s))
           put(plain,s,0,h+.04,span*1.44,.1,11,0xff68ac,-heading(s),.85)
         }
@@ -341,7 +381,7 @@ export async function metropolis(scene,tex){
   return (d,on,dt,quality,rw)=>{
     city.visible=on
     if(!on)return
-    const width=quality===3?Math.min(3200,Math.max(1024,Math.ceil(rw/16)*16)):[1280,960,640][quality]
+    const width=quality===3?Math.min(3200,Math.max(1024,Math.ceil(rw/16)*16)):[Math.min(2048,Math.max(1280,Math.ceil(rw/16)*16)),1280,896][quality]
     road.getRenderTarget().setSize(width,width*9/16)
     road.material.uniforms.d.value=d
     road.material.uniforms.reflectivity.value=enabled(6)?1:0

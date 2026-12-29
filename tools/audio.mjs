@@ -22,8 +22,12 @@ try{
      const rise=t<1?0:t<3.5?(t-1)/2.5:t<4.75?.62+.38*(t-3.5)/1.25:t<8.5?.75:Math.max(0,.75-(t-8.5)*.4)
      s.rpm=.12+.84*rise;s.pedal=t>1&&t<8.5?1:0
      s.shift=t>3.48&&t<3.60?.1:0
-     s.speed=30*rise
+     s.speed=t>=5&&t<8.5?(t<6.5?90:200)/3.6:30*rise
+     s.boosting=t>=7&&t<8.45
+     s.braking=t>8.5?1:0
      update()
+     if(i===160)window.lowPitch=a.pitch
+     if(i===208&&a.pitch<window.lowPitch+35)throw Error('Engine pitch insensitive to speed')
      return ctx.resume()
    }))
    const out=await ctx.startRendering()

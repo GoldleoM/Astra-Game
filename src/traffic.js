@@ -1,6 +1,7 @@
 import * as T from 'three'
 import binary from '../assets/fleet.bin'
 import {MeshoptDecoder} from 'meshoptimizer/decoder'
+import {pursuit} from './pursuit'
 import {resolveContact} from './contact'
 import {fx} from './graphics'
 import {route,center,clamp,radial} from './world'
@@ -42,7 +43,7 @@ function models(){
     geo.setAttribute('position',new T.BufferAttribute(xyz,3))
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true))
     geo.setAttribute('kind',new T.BufferAttribute(kind,1))
-    geo.setAttribute('braking',new T.InstancedBufferAttribute(new Float32Array(72),1))
+    geo.setAttribute('braking',new T.InstancedBufferAttribute(new Float32Array(72*2),2))
     geo.setAttribute('pivot',new T.BufferAttribute(pivots,3))
     geo.setAttribute('motion',new T.InstancedBufferAttribute(new Float32Array(72*4),4))
     geo.setIndex(new T.BufferAttribute(indices,1))
@@ -55,11 +56,12 @@ function paint(probe){
     attribute vec3 pivot;
     attribute vec4 motion;
     mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
-    attribute float kind,braking;
+    attribute float kind;
+    attribute vec2 braking;
     varying vec3 N,E,P;
     varying float y;
     flat varying vec3 tint;
-    flat varying float part,brake;
+    flat varying float part,brake,modelId;
     void main(){
       mat4 M=modelMatrix*instanceMatrix;
       vec3 p=position,n=normal;
@@ -79,7 +81,7 @@ function paint(probe){
       E=cameraPosition-pos.xyz;P=position;
       N=mat3(M)*n;
       tint=instanceColor;
-      y=position.y;part=kind;brake=braking;
+      y=position.y;part=kind;brake=braking.x;modelId=braking.y;
       gl_Position=projectionMatrix*viewMatrix*pos;
     }`,fragmentShader:`
     uniform sampler2D sky;
@@ -87,7 +89,36 @@ function paint(probe){
     varying vec3 N,E,P;
     varying float y;
     flat varying vec3 tint;
-    flat varying float part,brake;
+    flat varying float part,brake,modelId;
+    float lineMask(float d,float width){
+      float aa=clamp(fwidth(d)*.58,.001,.06);
+      return 1.-smoothstep(width-aa,width+aa,abs(d));
+    }
+    vec3 tailLens(vec3 env,float fres){
+      float x=abs(P.x),h=P.y;
+      float u=clamp((x-.39)*2.35,0.,1.);
+      float side=1.-smoothstep(.72,.91,x);
+      // Distinct light guides follow the lens geometry of each car.
+      float led;
+      if(modelId<.5){
+        float upper=lineMask(h-(.902+.017*u),.011);
+        float lower=lineMask(h-(.737+.049*u),.009);
+        led=max(max(upper,lower),lineMask(x-.774+.28*(h-.84),.013));
+      }else if(modelId<1.5){
+        float ring=length(vec2((x-.657)/.146,(h-.918)/.068));
+        led=lineMask((ring-.916)*.08,.011);
+      }else{
+        float elbow=.81+.058*smoothstep(.45,.76,x);
+        led=max(lineMask(h-elbow,.012),lineMask(h-elbow-.036,.006)*smoothstep(.44,.60,x));
+      }
+      float segments=.52+.48*smoothstep(-.63,-.1,cos(236.*x));
+      float stop=brake*lineMask(h-(modelId==1.?.912:.857),.026)*segments;
+      float optics=.50+.25*cos(338.*h)+.25*sin(292.*x);
+      float bulb=(.95*led+1.52*stop)*(.62+.38*side);
+      vec3 lens=vec3(.056+.039*optics,.001,.003)+env*(.046+.18*fres);
+      if(h<.66)return lens*.51;
+      return lens+vec3(.12,.001,.002)*side+vec3(1.,.008,.003)*bulb+vec3(.62,.046,.009)*bulb*bulb;
+    }
     void main(){
       vec3 n=normalize(N)*(gl_FrontFacing?1.:-1.),v=normalize(E),r=reflect(-v,n);
       vec2 uv=vec2(.5+atan(r.x,-r.z)*.37,.16+.39*r.y);
@@ -106,13 +137,17 @@ function paint(probe){
       c+=gloss*(.25+fres)*smoothstep(.60,.97,r.y)*vec3(.8,.86,.99);
       c*=smoothstep(.0,.42,y)*.75+.25;
       // A lacquered lens, fine horizontal louvres and recessed LED strips.
-      float ribs=.5+.5*cos(260.*P.y);
       float band=1.-smoothstep(.012,.036,abs(mod(P.y+.18*abs(P.x),.105)-.0525));
-      if(part==5.)c=vec3(.23,.002,.004)+env*.052+vec3(1.,.006,.002)*(.18+.10*ribs+band*(.79+2.4*brake));
-      if(part==6.)c=env*.26+vec3(.73,.84,1.)*(.34+.18*ribs+2.5*band);
+      if(part==5.)c=tailLens(env,fres);
+      if(part==6.)c=env*.26+vec3(.73,.84,1.)*(.43+.09*cos(260.*P.y)+2.5*band);
       if(part<.5||part==2.){
         c+=vec3(.58,.75,1.)*.40*pow(max(0.,dot(r,normalize(vec3(-.7,.5,-.37)))),32.);
         c+=vec3(1.,.17,.42)*.34*pow(max(0.,dot(r,normalize(vec3(.74,.33,-.52)))),28.);
+      }
+      if(modelId==3.&&part<.5){
+        float door=step(abs(P.z),1.13)*step(.41,y)*step(y,1.06)*step(.79,abs(P.x));
+        c+=door*vec3(.58,.65,.79)*light;
+        c+=door*lineMask(y-.54,.048)*vec3(.03,.22,.53);
       }
       if(part==7.)c=vec3(.51,.58,.66);
       gl_FragColor=vec4(mix(c,vec3(.041,.066,.13),.48*smoothstep(80.,315.,length(E))),1.);
@@ -121,6 +156,7 @@ function paint(probe){
 const laneX=(d,dir,lane)=>-dir*(fork(d)+9-3.6*lane)
 export async function traffic(scene,probe){
   await MeshoptDecoder.ready
+  const chase=pursuit(scene)
   const fleet=[],mat=paint(probe),obj=new T.Object3D()
   function batch(geo,material,count){
     const b=new T.InstancedMesh(geo,material,count)
@@ -132,10 +168,10 @@ export async function traffic(scene,probe){
   const shadow=batch(new T.PlaneGeometry(3.28,6.57).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({map:radial(.37),transparent:true,color:0x01020a,opacity:.91,depthWrite:false}),72)
   const halo=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:radial(2.4),transparent:true,blending:T.AdditiveBlending,depthWrite:false}),144)
-  const red=new T.Color(0xff1006),white=new T.Color(0xe0efff)
+  const white=new T.Color(0xe0efff)
   let density=38,id=0,seed=13,anchor=0
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  function reset(n=density){density=n;fleet.length=id=0;seed=13}
+  function reset(n=density){chase.reset();density=n;fleet.length=id=0;seed=13}
   function spawn(s,initial){
     for(let j=0;j<36;j++){
       const dir=random()<.5?1:-1
@@ -152,7 +188,7 @@ export async function traffic(scene,probe){
     }
   }
   function step(s,dt){
-    if(route!==3||!density)return
+    if(route!==3||!density){s.chase=chase.state;return}
     const init=!fleet.length||Math.abs(s.d-anchor)>160
     if(init)fleet.length=0
     anchor=s.d
@@ -161,33 +197,72 @@ export async function traffic(scene,probe){
       if(z>310||z< -141)fleet.splice(i,1)
     }
     for(let j=fleet.length;j<density;j++)spawn(s,init)
+    const rel=s.yaw-tangent(s.d,s.x<0?-1:1)
+    const longitudinal=s.forward*Math.cos(rel)-s.sideSpeed*Math.sin(rel)
+    const lateral=s.forward*Math.sin(rel)+s.sideSpeed*Math.cos(rel)
+    const predicted=clamp(.59*lateral+.7*s.steer*Math.min(1,s.speed/13),-5.6,5.6)/3.6
+    const split=fork(s.d)
     for(const c of fleet){
       const {dir,d}=c
       c.timer-=dt;c.contact=Math.max(0,c.contact-dt)
       let gap=1e3,lead=c.target
-      const playerLane=(fork(s.d)+9+dir*s.x)/3.6
+      const playerLane=(split+9+dir*s.x)/3.6
       const ahead=dir*(s.d-d)
-      if(ahead>0&&dir===1&&Math.abs(playerLane-c.lane)<.57){gap=ahead;lead=s.forward}
+      const future=playerLane+dir*predicted
+      const inPath=lane=>lane>Math.min(playerLane,future)-.62&&lane<Math.max(playerLane,future)+.62
+      const relative=c.speed-dir*longitudinal
+      const approaching=ahead>0&&ahead<Math.max(32,relative*2.3+10)&&inPath(c.lane)
+      const yielding=ahead< -7&&ahead> -Math.min(75,15-relative*1.65)&&relative< -6&&inPath(c.lane)
+      if(ahead>0&&inPath(c.lane)){
+        gap=ahead
+        lead=Math.max(0,dir*longitudinal-8*s.braking)
+      }
+      const ttc=(Math.abs(ahead)-4.9)/Math.max(.01,Math.sign(ahead)*relative)
+      const crossing=Math.abs(ahead)<9&&Math.abs(predicted)>.43&&Math.abs(future-c.lane)<Math.abs(playerLane-c.lane)
+      const danger=inPath(c.lane)&&((ttc>0&&ttc<1.64&&Math.abs(relative)>5)||crossing)
+      c.panic=Math.max(0,(c.panic||0)-dt)
+      const emergency=approaching&&(relative>6||s.braking>.46||Math.abs(predicted)>.38)
+      const unsafe=lane=>inPath(lane)&&Math.abs(ahead)<Math.max(18,Math.abs(relative)*1.95+8)
+      if(c.goal!==c.lane&&unsafe(c.goal)&&!inPath(Math.round(c.lane))&&!c.contact)c.goal=Math.round(c.lane)
       for(const o of fleet){
         if(o===c||o.dir!==dir||Math.abs(c.lane-o.lane)>.69)continue
         const diff=dir*(o.d-d)
         if(diff>0&&diff<gap){gap=diff;lead=o.speed}
       }
       const follow=6+c.speed*(c.fast?.55:1.15)
-      if(c.timer<=0&&c.goal===c.lane&&(gap<follow+10||c.fast)){
-        const first=random()<.5?1:-1
+      // A collision course overrides the normal lane-change cooldown. Reserve
+      // a lane only if the other vehicles will clear it during the maneuver.
+      if(danger&&!c.contact&&!c.panic){
+        c.panic=.83;c.timer=3
+        const first=future>=c.lane?-1:1
+        for(const side of [first,-first]){
+          const lane=Math.round(c.lane)+side
+          if(lane<0||lane>5||unsafe(lane))continue
+          if(fleet.some(o=>{
+            if(o===c||o.dir!==dir||Math.min(Math.abs(o.lane-lane),Math.abs(o.goal-lane))>.83)return false
+            const z=dir*(o.d-d),projected=z+(o.speed-c.speed)*.86
+            return Math.min(Math.abs(z),Math.abs(projected))<9||z*projected<0
+          }))continue
+          c.goal=lane;break
+        }
+      }else if(!c.contact&&!c.panic&&c.goal===c.lane&&((c.timer<=0&&(gap<follow+10||c.fast))||((yielding||emergency)&&c.timer<=5))){
+        const first=yielding?-1:emergency?(future>=c.lane?-1:1):random()<.5?1:-1
         for(const side of [first,-first]){
           const lane=c.lane+side
-          if(lane<0||lane>5||Math.abs(ahead)<18&&Math.abs(playerLane-lane)<.75)continue
+          if(lane<0||lane>5||unsafe(lane))continue
           if(fleet.some(o=>o!==c&&o.dir===dir&&Math.abs(o.d-d)<(c.fast?17:30)&&(Math.abs(o.goal-lane)<.8||Math.abs(o.lane-lane)<.8)))continue
           c.goal=lane;break
         }
-        c.timer=c.fast?1.7+random()*3:4+random()*7
+        c.timer=(yielding||emergency)?5.45:c.fast?1.7+random()*3:4+random()*7
       }
-      const turn=clamp((c.goal-c.lane)*4,c.fast?-1.24:-.55,c.fast?1.24:.55)
+      const rate=c.panic?1.88:emergency?1.36:yielding?1.04:c.fast?1.24:.55
+      const turn=clamp((c.goal-c.lane)*(c.panic?5.7:4),-rate,rate)*Math.min(1,c.speed/5)
       c.lane=Math.abs(c.goal-c.lane)<.006?c.goal:c.lane+turn*dt
-      const desired=Math.min(c.target,Math.max(0,lead+(gap-follow)*.68))
-      const delta=clamp(((c.contact?0:desired)-c.speed)*1.9,-10,(c.fast?6:2.65)*1620/c.mass)
+      const room=Math.max(0,gap-5)
+      const safe=Math.sqrt(lead*lead+15*room)
+      const desired=Math.min(c.target+(yielding?3:0),safe,Math.max(0,lead+(gap-follow)*.68))
+      const stop=danger&&ahead>0&&(unsafe(c.goal)||ttc<.74)
+      const delta=clamp(((c.contact||stop?0:desired)-c.speed)*1.9,stop?-14:-10,(c.fast?6:2.65)*1620/c.mass)
       c.speed=Math.max(0,c.speed+dt*delta)
       c.brake=delta< -1.3?1:Math.max(0,c.brake-3*dt)
       const heading=tangent(d,-dir),bend=(tangent(d+3,-dir)-tangent(d-3,-dir))/6
@@ -195,20 +270,23 @@ export async function traffic(scene,probe){
       c.steer+=(clamp(dir*bend*2.84+turn*.095,-.34,.34)-c.steer)*dt*7
       c.spin=(c.spin-dt*c.speed/axles[c.model][2])%(2*Math.PI)
       c.dive+=(-delta*.0017-c.dive)*dt*8
-      c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02,-.052,.052)-c.roll)*dt*7
+      c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02+turn*.019,-.052,.052)-c.roll)*dt*7
       c.yawRate-=dt*(c.rotation*(c.contact?1:14)+c.yawRate*(c.contact?1.8:6))
       c.rotation+=c.yawRate*dt
       c.vx*=Math.exp(-dt*3.8);c.vd*=Math.exp(-dt*3.8)
       c.offset=clamp(c.offset+c.vx*dt,-3,3)*Math.exp(-dt*(c.contact?.15:1.24))
       c.d+=dt*(dir*c.speed*Math.cos(c.angle)+c.vd)
       c.x=center(c.d)+laneX(c.d,dir,c.lane)+c.offset
-      resolveContact(s,c)
+      const moving=s.speed>1.5
+      if(resolveContact(s,c)&&moving)chase.hit(s,c)
     }
+    chase.step(s,dt,fleet)
   }
   function show(s){
     for(const b of batches)b.count=0
     shadow.count=halo.count=0
-    if(route===3)for(const c of fleet){
+    chase.show(s)
+    if(route===3)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
       const b=batches[3*c.model+(dist>32?2:dist>11?1:0)]
       obj.position.set(c.x,.015,z)
@@ -216,16 +294,17 @@ export async function traffic(scene,probe){
       obj.scale.setScalar(1);obj.updateMatrix()
       b.setMatrixAt(b.count,obj.matrix);b.setColorAt(b.count,c.color)
       b.geometry.attributes.motion.setXYZW(b.count,c.spin,c.steer,c.dive,c.roll)
-      b.geometry.attributes.braking.setX(b.count++,c.brake)
+      b.geometry.attributes.braking.setXY(b.count++,c.brake,c.id===undefined?3:c.model)
       obj.position.y=.028;obj.updateMatrix()
       shadow.setMatrixAt(shadow.count++,obj.matrix)
-      const back=c.dir*(z-5)<0
+      // Only headlights get a flare. Rear glow comes from the actual lenses.
+      if(c.dir*(z-5)<0)continue
       for(const side of [-1,1]){
-        const x=side*.693,end=c.dir*(back?1:-1)*(c.model===2?2.24:2.345)
-        obj.position.set(c.x+x*Math.cos(c.angle+c.rotation)-end*Math.sin(c.angle+c.rotation),back?.83:.72,z+end*Math.cos(c.angle+c.rotation)+x*Math.sin(c.angle+c.rotation))
-        const w=back?.52+.49*c.brake:1.06
+        const x=side*.693,end=-c.dir*(c.model===2?2.24:2.345)
+        obj.position.set(c.x+x*Math.cos(c.angle+c.rotation)-end*Math.sin(c.angle+c.rotation),.72,z+end*Math.cos(c.angle+c.rotation)+x*Math.sin(c.angle+c.rotation))
+        const w=1.06
         obj.scale.set(w,w*.66,1);obj.updateMatrix()
-        halo.setMatrixAt(halo.count,obj.matrix);halo.setColorAt(halo.count++,back?red:white)
+        halo.setMatrixAt(halo.count,obj.matrix);halo.setColorAt(halo.count++,white)
       }
     }
     for(const b of [...batches,shadow,halo]){
@@ -239,5 +318,5 @@ export async function traffic(scene,probe){
       }
     }
   }
-  return {step,show,reset,fleet}
+  return {step,show,reset,fleet,chase}
 }

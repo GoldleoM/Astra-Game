@@ -29,14 +29,67 @@ try{
    draw(0)
  })
  await page.screenshot({path:'tools/traffic.jpg',quality:95})
+ const reacted=await page.evaluate(()=>{
+   const {s,cars}=testDrive
+   const run=(dir,d,speed,braking,boxed=false)=>{
+     cars.reset(boxed?3:1);cars.step(s,0)
+     Object.assign(s,{x:-dir*14.25,speed,forward:speed,braking})
+     cars.fleet.forEach((c,i)=>Object.assign(c,{dir,d,lane:[2,1,3][i],goal:[2,1,3][i],speed:24,contact:0,timer:9}))
+     cars.step(s,.005)
+     const c=cars.fleet[0]
+     return [c.goal!==2,c.brake>0,c.panic>0]
+   }
+   const result=[run(-1,42,48,0),run(1,35,57,0),run(-1,34,46,0,true),run(1,-16,21,1)]
+   Object.assign(s,{forward:0,speed:0,braking:0,x:-14.25})
+   cars.reset(3);cars.step(s,0)
+   return result
+ })
+ console.log('Head-on, overtake, blocked, brake',reacted)
+ assert.ok(reacted[0][0]&&reacted[0][2]&&reacted[1][0]&&reacted[1][2])
+ assert.ok(!reacted[2][0]&&reacted[2][1]&&reacted[3][1])
  const hit=await page.evaluate(()=>{
    const {s,cars}=testDrive
    Object.assign(cars.fleet[0],{d:4,dir:1,lane:2,goal:2,speed:10,contact:0})
-   s.forward=36
+   s.forward=s.speed=36
    cars.step(s,.005)
    return s.hit>0&&s.forward<36&&s.crashPulse>0&&cars.fleet[0].speed>10
  })
  assert.ok(hit)
+ const statuses=await page.evaluate(()=>{
+   const {s,cars,keys,draw}=testDrive
+   const stages=[s.chase.hits]
+   for(const idx of [0,1,2]){
+     Object.assign(s,{d:0,x:-14.25,speed:36,forward:36,sideSpeed:0,omega:0})
+     cars.fleet.forEach((c,i)=>Object.assign(c,{dir:1,lane:2,goal:2,d:i===idx?3.7:80+i*20,speed:10,rotation:0,offset:0,contact:0}))
+     cars.step(s,.005)
+     stages.push(s.chase.hits)
+   }
+   keys.add('KeyB')
+   document.getElementById('hud').hidden=false
+   draw(0)
+   return [...stages,s.chase.units.length,s.chase.active]
+ })
+ assert.deepEqual(statuses,[1,1,2,3,2,true])
+ await page.screenshot({path:'tools/pursuit.jpg',quality:95})
+ const outcome=await page.evaluate(()=>{
+   const {s,cars,rain,keys,draw}=testDrive
+   for(let i=0;i<1000&&s.chase.active;i++){
+     s.forward=s.speed=75;s.d+=.75
+     cars.chase.step(s,.01,[])
+   }
+   const outcome=s.chase.result
+   keys.clear();cars.reset(0);s.d=0;s.x=-14.25;s.speed=s.forward=0
+   for(let i=0;i<3;i++)cars.chase.hit(s,{})
+   for(let i=0;i<1000&&s.chase.active;i++)cars.chase.step(s,.01,[])
+   const stopped=s.chase.result
+   cars.reset(0)
+   draw(0)
+   rain.step(0,0);rain.step(2.51,2);rain.step(.061,2)
+   draw(0)
+   return [outcome,stopped]
+ })
+ assert.deepEqual(outcome,['ESCAPED','BUSTED'])
+ await page.screenshot({path:'tools/lightning.jpg',quality:95})
  assert.deepEqual(errors,[])
- console.log('Traffic controls, both directions, vehicle mix and collision passed')
+ console.log('Traffic controls, emergency maneuvers, collisions, escape and capture passed')
 }finally{await browser.close()}

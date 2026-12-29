@@ -36,6 +36,12 @@ function minimap(s){
     }
     g.lineWidth=7;g.strokeStyle='#fff';g.stroke()
   }
+  for(const c of s.chase?.units||[]){
+    const pos=loc(c.d,c.x-point(c.d).x)
+    g.beginPath();g.arc(...pos,10,0,PI*2)
+    g.fillStyle='#1375ff';g.fill();g.lineWidth=3;g.strokeStyle='#fff';g.stroke()
+    g.beginPath();g.arc(...pos,10,-PI/2,PI/2);g.fillStyle='#ff233c';g.fill()
+  }
   g.save();g.translate(0,51);g.rotate(s.yaw-a)
   g.beginPath();g.moveTo(0,-31);g.lineTo(21,21);g.lineTo(0,12);g.lineTo(-21,21);g.closePath()
   g.lineWidth=5;g.strokeStyle='white';g.shadowColor='#041022';g.shadowBlur=7
@@ -75,7 +81,16 @@ export function hud(s){
   const t=phase(s.d)
   const label=route===3&&t>13&&t<91?'↖  QUAY　 /　 ARCADE  ↗<small>MEDIAN CROSSING</small>':''
   const drift=s.drifting?'DRIFT<small>'+s.driftMetres.toFixed(1)+' M</small>':s.driftTime&&s.driftTotal>4?'DRIFT  '+s.driftTotal.toFixed(1)+' M':''
-  const message=drift||label
+  const police=s.chase
+  let alert=''
+  if(police?.active){
+    const goal=police.pinned>.4?'MOVE IN '+(4-police.pinned).toFixed(1)+' S':
+      police.escape?'ESCAPING · '+(police.escapeSeconds-police.escape).toFixed(1)+' S':
+      Math.round(police.distance)+' M · PULL '+police.escapeGap+' M AHEAD'
+    alert='PURSUIT<small>'+goal+'</small>'
+  }else if(police?.notice)alert=police.result||'COLLISION '+police.hits+' / '+police.required+'<small>POLICE ALERT</small>'
+  $('event').classList.toggle('pursuit',!!police?.active)
+  const message=alert||drift||label||(s.pace&&!s.boosting?'<small>'+s.pace+' KM/H LIMIT</small>':'')
   if($('event').innerHTML!==message)$('event').innerHTML=message
 }
 export function effects(options){
@@ -88,7 +103,7 @@ export function effects(options){
     input.onchange=()=>{if(i<features.length)switches[i].value=+input.checked;else options[name][1](input.checked)}
     label.append(name,input);$('toggles').append(label)
   })
-  for(const [action,key] of Object.entries({'Accelerate / brake':'W / S','Steer':'A / D','Handbrake':'Space','Boost':'Shift','Camera':'C','Sound':'M','Performance':'F3','Hide HUD':'H','Free look':'Drag / RS','Zoom':'Scroll','Recenter':'V','Prism city':'T','Graphics':'G','Frame gen':'J'})){
+  for(const [action,key] of Object.entries({'Accelerate / brake':'W / S','Steer':'A / D','Handbrake':'Space','Boost':'Shift','Camera':'C','Sound':'M','Performance':'F3','Hide HUD':'H','Look back':'B / RB','Driving pace':'Q / D-pad ↓','Free look':'Drag / RS','Zoom':'Scroll','Recenter':'V','Prism city':'T','Graphics':'G','Frame gen':'J'})){
     const row=document.createElement('div')
     row.innerHTML=action+'<kbd>'+key+'</kbd>';$('bindings').append(row)
   }

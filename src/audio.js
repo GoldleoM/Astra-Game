@@ -7,6 +7,13 @@ import peak from '../assets/audio/top.wav'
 import coast from '../assets/audio/coast.wav'
 import tire from '../assets/audio/tires_squal_loop.wav'
 import ignition from '../assets/audio/generic_car_startengine.wav'
+import crunch from '../assets/audio/crunch.wav'
+import thunder from '../assets/audio/thunder.wav'
+import squall from '../assets/audio/squall.wav'
+
+import nitro from '../assets/audio/flare.wav'
+import screech from '../assets/audio/scream.wav'
+import siren from '../assets/audio/siren.wav'
 
 // Build a long, irregular cycle sequence for each bank. Align adjacent
 // grains by normalized cross-correlation across their shared overlap.
@@ -44,7 +51,9 @@ function cycleBank(ctx,b,bank){
   return out
 }
 export function engine(){
-  let ctx,out,filter,buffers,wind,intake,throat,rumble,volume=1
+  let ctx,out,filter,buffers,wind,intake,throat,rumble,rain,volume=1
+  let skidLoop,patrol,blast,boosted=false,lastBlast=-1
+  let lastHit=-1,lastForce=0,pitch=0
   const loops=[]
   function play(buffer,volume=1,rate=1,repeat=false,bus=out){
     const src=ctx.createBufferSource(),gain=ctx.createGain()
@@ -69,12 +78,18 @@ export function engine(){
     rumble=ctx.createGain();rumble.gain.value=0
     filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=3200
     filter.connect(out);filter.connect(shape);shape.connect(presence);presence.connect(rumble);rumble.connect(out)
-    buffers=await Promise.all([idle,low,middle,high,rev,peak,coast,tire,ignition].map(data=>ctx.decodeAudioData(data.buffer.slice(0))))
+    buffers=await Promise.all([idle,low,middle,high,rev,peak,coast,tire,ignition,crunch,thunder,squall,nitro,screech,siren].map(data=>ctx.decodeAudioData(data.buffer.slice(0))))
     for(const [i,b] of buffers.slice(0,8).entries()){
       const source=i<7?cycleBank(ctx,b,i):b
       loops.push(play(source,0,1,true,i<7?filter:out))
     }
     play(buffers[8],.72,1.04)
+    rain=play(buffers[11],0,1,true)
+    skidLoop=play(buffers[13],0,1,true)
+    const position=ctx.createStereoPanner()
+    position.connect(out)
+    patrol=play(buffers[14],0,1,true,position)
+    patrol.pan=position.pan
     const air=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),data=air.getChannelData(0)
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
     const lowpass=ctx.createBiquadFilter();lowpass.frequency.value=1050;lowpass.connect(out)
@@ -82,27 +97,52 @@ export function engine(){
     throat=ctx.createBiquadFilter();throat.type='bandpass';throat.Q.value=3;throat.connect(out)
     intake=play(air,0,.83,true,throat)
   }
-  function update(s,mute,slow){
+  function update(s,mute,slow,weather=0,clap=0){
     if(!wind)return
     const t=ctx.currentTime
     const ramp=(param,value,k=.052)=>param.setTargetAtTime(value,t,k)
     ramp(out.gain,mute?0:volume,.018)
-    const rpm=Math.max(0,Math.min(1,(s.rpm-.12)/.855))
+    const speed=Math.min(1,s.speed/72)
+    const revs=Math.max(0,Math.min(1,(s.rpm-.12)/.855))
+    // Blend the per-gear rev sweep with a continuous speed layer. Higher
+    // gears stay brighter and higher even immediately after an upshift.
+    const rpm=.53*revs+.47*speed
+    const highSpeed=Math.max(0,Math.min(1,(s.speed-29)/30))
+    const crash=s.crashPulse||0
+    if(!mute&&crash>0&&(t-lastHit>.30||crash>lastForce+.2)){
+      lastHit=t;lastForce=crash
+      play(buffers[9],.43+crash*1.67,1.20-.32*crash+.06*Math.random())
+    }
+    if(!mute&&clap>0)play(buffers[10],clap,.87+.19*Math.random())
+    ramp(rain.gain,weather*(.27+.12*speed),.31)
+    ramp(rain.src.playbackRate,.97+.037*Math.sin(t*.36)+.065*speed,.4)
+    if(!mute&&s.boosting&&!boosted&&t-lastBlast>.37){
+      lastBlast=t
+      blast=play(buffers[12],1.8,.88+.14*Math.random())
+    }
+    if(!s.boosting&&boosted&&blast)ramp(blast.gain,0,.14)
+    boosted=s.boosting
+    const chase=s.chase
+    const proximity=chase?.active?1/(1+(chase.distance/44)**1.7):0
+    ramp(patrol.gain,proximity*.63,.14)
+    ramp(patrol.pan,chase?.pan||0,.1)
+    ramp(patrol.src.playbackRate,1+Math.max(-.14,Math.min(.14,(chase?.closing||0)/338)),.08)
     const cut=Math.min(1,s.shift*14)
     const load=s.pedal*(1-.84*cut)
-    ramp(rumble.gain,.035+.14*load+.045*rpm,.029)
-    ramp(throat.frequency,295+rpm*1050,.035)
+    ramp(rumble.gain,.035+.14*load+.045*rpm+.047*highSpeed,.029)
+    ramp(throat.frequency,295+rpm*1050+690*highSpeed,.035)
     ramp(intake.gain,(.055+.16*rpm)*load+(s.boosting?.21:0),.06)
     const slowPitch=Math.sqrt(slow)
-    ramp(filter.frequency,1400+6900*load+rpm*3500,.025)
+    ramp(filter.frequency,1400+5100*load+rpm*3500+highSpeed*3100,.025)
     // Keep the exhaust fundamental through shifts. The upper bank opens
     // progressively on throttle and closes into a separate coast recording.
-    const f=48+rpm*149+load*9*(1-rpm)
+    const f=48+revs*80+speed*104+load*9*(1-rpm)
+    pitch=f
     const fade=(a,b)=>Math.max(0,Math.min(1,(rpm-a)/(b-a)))
     const a=fade(0,.18),b=fade(.21,.51),c=fade(.42,.76),d=fade(.61,.97)
     const level=(.35+.77*load)*(s.boosting?1.12:1)
     const gains=[.68*(1-a),Math.sqrt(a*(1-b))*level,Math.sqrt(b*(1-c*.84))*level,
-      Math.sqrt(c*(1-d*.72))*level,.74*Math.sqrt(d)*level,(.20+.51*load)*Math.sqrt(c),
+      Math.sqrt(c*(1-d*.72))*level,(.65+.26*highSpeed)*Math.sqrt(d)*level,(.13+.44*load+.29*highSpeed)*Math.sqrt(c),
       (.62-.39*load)*a*(1-.35*rpm)+.28*cut]
     const rates=[(52+17*a)/65,f/70,f/130,f/163,f/178,f/180,(48+76*rpm)/57]
     for(let i=0;i<7;i++){
@@ -110,9 +150,14 @@ export function engine(){
       ramp(loops[i].src.playbackRate,rates[i]*slowPitch,.022)
     }
     const skid=Math.min(1,Math.abs(s.slip)*3.6+(s.grip<.4?.36:0))
+    const braking=Math.max(0,((s.braking||0)-.19)/.81)
+    const scrub=Math.min(1,Math.max(braking**1.3,s.drifting?.68:0,skid*.71))
+    const rolling=s.air||s.hit>0?0:Math.max(0,Math.min(1,(s.speed-2.3)/9))
+    ramp(skidLoop.gain,scrub*rolling*(.38+.37*braking),.036)
+    ramp(skidLoop.src.playbackRate,(.72+.43*speed+.1*braking+.033*Math.sin(t*12))*slowPitch,.045)
     ramp(loops[7].gain,s.air||s.hit>0?0:skid*Math.min(1,s.speed/8)*.32)
     ramp(loops[7].src.playbackRate,(.75+s.speed*.006)*slowPitch)
     ramp(wind.gain,s.speed*.0026+s.speed*s.speed*.000017)
   }
-  return {start,update,get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
+  return {start,update,get pitch(){return pitch},get lastHit(){return lastHit},get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
 }

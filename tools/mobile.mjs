@@ -4,7 +4,8 @@ import {pathToFileURL} from 'node:url'
 import path from 'node:path'
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-webgl','--force-high-performance-gpu','--use-angle=d3d11']})
 try{
-  const page=await browser.newPage({viewport:{width:844,height:390},deviceScaleFactor:1,isMobile:true,hasTouch:true})
+  const page=await browser.newPage({viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true})
+  await page.addInitScript(()=>{window.buzz=[];navigator.vibrate=p=>{buzz.push(p);return true}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
@@ -16,6 +17,8 @@ try{
     await page.waitForFunction(()=>Math.abs(testDrive.camera.aspect-innerWidth/innerHeight)<.01)
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#touch button')).userSelect),'none')
     assert.equal(await page.evaluate(()=>visualViewport.scale),1)
+    assert.ok(await page.evaluate(()=>document.querySelector('#game').width/innerWidth>=1.9))
+    assert.ok(await page.locator('#full').isVisible())
     const touchPoints=[]
     for(const key of ['KeyW','KeyD','ShiftLeft']){
       const r=await page.locator('[data-key="'+key+'"]').boundingBox()
@@ -28,6 +31,7 @@ try{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
     await page.waitForFunction(()=>testDrive.keys.size===0&&!testDrive.s.boosting)
   }
+  assert.ok(await page.evaluate(()=>buzz.some(b=>Array.isArray(b)&&b[0]===22)))
   assert.deepEqual(errors,[])
   console.log('Landscape and portrait simultaneous steering, gas, nitro and release passed')
 }finally{await browser.close()}

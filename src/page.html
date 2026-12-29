@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#080e20">
 <title>Astra • Endless Drive</title>
 <style>/*STYLE*/</style></head>
 <body>
@@ -8,6 +9,7 @@
 <header>
 <div class="brand"><svg viewBox="0 0 64 42"><path d="M0 40 33 2h13L14 40zM20 40 48 7l15 33H30l8-10h10l-4-8-15 18z"/></svg><div><b>ASTRA</b><small>NIGHT RUN</small></div></div>
 <nav>
+<button hidden id="full" title="Fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
 <button id="audio" title="Sound • M" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
 <button id="camera" title="Change camera • C" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M2 7h5l1.8-3h6.4L17 7h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
 <button id="settings" title="Graphics • G" aria-label="Graphics settings"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
@@ -38,11 +40,16 @@
 <div id="toggles"></div>
 </div>
 <div id="controls">
+<p id="installTip" hidden>For fullscreen on iPhone, open Astra in Safari. Tap Share → Add to Home Screen, enable Open as Web App and tap Add. Launch Astra from the new icon.</p>
+<label hidden id="vibeRow">Phone vibration <input id="vibe" type="checkbox" checked></label>
+<label>Driving pace <select id="pace"><option value="0">Sport</option><option value="40">City · 40 km/h</option><option value="15">Crawl · 15 km/h</option></select></label>
+<label>Weather <select id="weather"><option value="2">Thunderstorm</option><option value="1">Rain</option><option value="0">Clear</option></select></label>
 <label>City traffic <select id="traffic"><option value="0">Off</option><option value="18">Light</option><option value="38" selected>Normal</option><option value="70">Heavy</option></select></label>
 <label>Steering response <select id="sensitivity"><option value="0.72">Gentle</option><option value="1" selected>Sport</option><option value="1.36">Quick</option></select></label>
 <label>Steering assist <select id="assist"><option value="0">Off</option><option value="0.15" selected>Low</option><option value="0.5">Medium</option><option value="1">High</option></select></label>
 <label>Game volume <select id="volume"><option value="0">Off</option><option value=".35">35%</option><option value=".7">70%</option><option value="1" selected>100%</option></select></label>
 <label>Controller rumble <select id="rumble"><option value="0">Off</option><option value=".4">Light</option><option value=".8">Detailed</option><option value="1" selected>Full</option></select></label>
+<small>Hit 3 different cars to trigger a pursuit. Pull 100 m ahead for 3 seconds to escape.</small>
 <small>Hold brake at a stop for reverse</small>
 <p id="padInfo">Press a button on your controller to connect</p>
 <div id="bindings"></div>

@@ -5,6 +5,13 @@ const mod={exports:{}}
 Function('module','exports','require',data.outputFiles[0].text)(mod,mod.exports,createRequire(import.meta.url))
 const {advance,initial}=mod.exports
 const dt=1/180
+for(const pace of [15,40]){
+ const s=initial(),keys=new Set(['KeyW'])
+ s.pace=pace
+ for(let i=0;i<6/dt;i++)advance(s,keys,dt)
+ console.log('Pace',pace,s.speed*3.6)
+ if(Math.abs(s.speed*3.6-pace)>2)throw Error('Incorrect driving pace')
+}
 for(const speed of [12,24,36,50]){
  for(const drift of [false,true]){
   const s=initial()

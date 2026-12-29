@@ -39,6 +39,8 @@ button svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.8
 #hints{position:absolute;bottom:calc(var(--edge) + 3px);left:50%;transform:translateX(-50%);gap:18px;white-space:nowrap;font-size:14px;text-shadow:0 2px 5px #000c;transition:opacity .5s}
 kbd{display:inline-block;padding:4px 6px;min-width:25px;text-align:center;line-height:1.1;border:1px solid #ffffff83;border-bottom-width:2px;border-radius:5px;background:#0a182872;font:13px Barlow;margin-right:4px}
 #event{position:absolute;top:15%;text-align:center;width:100%;font:italic 30px Dial;text-shadow:0 2px 5px #142438}
+#event.pursuit{width:fit-content;left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 26px 9px;background:linear-gradient(100deg,#ff213655,#091328db 30%,#091328db 70%,#156cff72);border-top:2px solid;border-image:linear-gradient(90deg,#ff143c,#fff,#2581ff) 1}
+#event.pursuit small{font-size:11px;letter-spacing:1.6px}
 #event small{margin-top:4px;font:13px Barlow;letter-spacing:3px}
 #stats{position:absolute;top:calc(var(--edge) + 54px);left:var(--space);background:#081325bd;border-radius:7px;padding:12px;font:13px/1.45 monospace}
 #loading,#overlay{display:grid;place-content:center;text-align:center;background:#101821;font:52px Heavy}
@@ -98,7 +100,9 @@ select{background:#233348;padding:6px;border-radius:4px}
 }
 @media(max-height:540px) and (orientation:landscape){
   #speedo{bottom:max(5px,env(safe-area-inset-bottom));right:calc(var(--space) + 2 * var(--unit) + 14px);width:105px}
-  #event{top:7%}
+  #event{top:7%}#event.pursuit{top:14%;padding:3px 12px}
   #map{width:77px}
 }
 @media(max-width:359px){:root{--unit:53px}#touch .steer,#touch .pedals{gap:5px}.brand svg{width:29px}nav button{width:34px;height:34px}}
+#installTip{background:#18263d;border-left:3px solid #ff681c;padding:12px}
+@media(max-width:410px){nav{gap:5px}nav button{width:34px;height:34px}}

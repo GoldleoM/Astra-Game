@@ -1,10 +1,14 @@
 # Astra
 
-[Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 57 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
+[Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 62 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
 
 ## A first drive
 
-Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves. The three snow routes are available from **Esc → Route → Start**.
+Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves.
+
+Traffic responds to braking and predicted lane changes. Hit three different vehicles while moving to trigger a two-car pursuit. Pull 100 metres ahead of both units for three seconds to escape. Staying nearly stopped next to a patrol for four seconds ends the chase with a bust. The drive continues either way.
+
+Thunderstorm is the default. Select Rain or Clear from the pause menu to turn off lightning. The game respects reduced motion for lightning and police strobes. On touch devices, use the fullscreen button. On iPhone, add the game to the Home Screen from Safari and open it as a web app. Phone vibration requires browser support.
 
 For a drift, enter a bend at around 80–100 km/h. Turn, tap the handbrake, release it, then countersteer as the rear steps out. Look for a drift distance on the HUD. For a better sense of suspension movement try the close chase camera, then compare it with the high chase and hood-height views.
 
@@ -17,7 +21,8 @@ For a drift, enter a bend at around 80–100 km/h. Turn, tap the handbrake, rele
 | Boost | Shift | B |
 | Look around | Drag on the road | Right stick |
 | Recenter | V or double-click | Press right stick |
-| Rear view | Drag around the car | Hold RB |
+| Rear view | Hold B | Hold RB |
+| Sport, City or Crawl pace | Q | D-pad down |
 | Chase zoom | Scroll wheel | |
 | Change camera | C | Y |
 | Toggle Prism in Neon Harbor | T | LB |
@@ -28,7 +33,7 @@ For a drift, enter a bend at around 80–100 km/h. Turn, tap the handbrake, rele
 
 Connect the controller and press a button while the game has focus. Click once in the window if the browser has muted audio. Check the controller status and select rumble strength in the pause menu. Actual vibration depends on what the browser, operating system and controller expose through the [Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/GamepadHapticActuator/playEffect). Grip rumble works independently of trigger support. Steering response and assist are adjustable. Set assist to Off to remove the road-following correction.
 
-Prism defaults on unless reduced motion is requested by the OS. It adds moving arches, saturated neon colors and speed-dependent image distortion. Disable it with **T**. Change graphics quality with **G**. The reflection switch controls both the alpine lake and wet street. F3 shows the render size, frame rate, triangle and draw counts, and JavaScript heap when available.
+Prism defaults on unless reduced motion is requested by the OS. It adds moving arches, saturated neon colors and speed-dependent image distortion. Disable it with **T**. Change graphics quality with **G**. Street reflections use the wet pavement as a live mirror. F3 shows the render size, frame rate, triangle and draw counts, and JavaScript heap when available.
 
 ## Rendering options
 

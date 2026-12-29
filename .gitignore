@@ -9,6 +9,7 @@ __pycache__/
 /dist/
 .firebase/
 tools/.py/
+tools/.sound/
 tools/*.tmp
 tools/motor.mp3
 tools/audition.wav

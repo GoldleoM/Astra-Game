@@ -7,7 +7,9 @@ import {traffic} from './traffic'
 import {prismArches} from './prism'
 import {tireWake} from './wake'
 import {skidEffects} from './skid'
+import {downpour} from './storm'
 import {roadGrit} from './grit'
+import {phoneControls} from './mobile'
 import {controls} from './controller'
 import {fallen} from './streets'
 import {initial,advance,slowFactor,cameraRig} from './drive'
@@ -33,9 +35,13 @@ async function main(){
   const arches=prismArches(scene)
   const wake=tireWake(scene)
   const tracks=skidEffects(scene)
+  const rain=downpour(scene,camera)
+  let weather=+$('weather').value
+  $('weather').onchange=()=>{weather=+$('weather').value;dirty=true}
   const gravel=roadGrit(scene)
   let prism=!matchMedia('(prefers-reduced-motion: reduce)').matches,time=0,surge=0
   let paused=false,mute=false,mode=0,quality=matchMedia('(pointer:coarse)').matches?2:0,scale=1
+  const phone=phoneControls(()=>menu(true))
   const gl=renderer.getContext()
   const adapter=gl.getExtension('WEBGL_debug_renderer_info')
   const gpu=adapter?gl.getParameter(adapter.UNMASKED_RENDERER_WEBGL):'WebGL 2'
@@ -45,7 +51,7 @@ async function main(){
   let start=performance.now(),last=start,frames=0,fps=0,stats=false,dirty=true
   function size(){
     const width=Math.max(1,$('game').clientWidth),height=Math.max(1,$('game').clientHeight)
-    const pixelRatio=Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(width*height)))
+    const pixelRatio=phone.touch?Math.min(devicePixelRatio,[3,2.4,2,3][quality],Math.sqrt([3500000,2100000,1550000,5000000][quality]/(width*height))):Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(width*height)))
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width,height,false)
     camera.aspect=width/height
@@ -89,7 +95,8 @@ async function main(){
   function menu(open,tune=false){
     document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
     post.reset();accumulated=0;frames=baseFrames=0;start=performance.now()
-    paused=open;keys.clear()
+    paused=open;keys.clear();phone.stop()
+    $('installTip').hidden=true
     $('overlay').hidden=!open
     $('title').textContent=tune?'Graphics':'Paused'
     $('options').hidden=!tune;$('controls').hidden=tune
@@ -100,18 +107,24 @@ async function main(){
   function reset(){
     fallen.clear();input.center();input.stop();cars.reset()
     document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
-    Object.assign(s,initial(),{snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity})
+    Object.assign(s,initial(),{pace:s.pace,snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity})
     dirty=true
     menu(false)
   }
   $('assist').onchange=()=>s.assist=Number($('assist').value)
+  $('pace').onchange=()=>s.pace=+$('pace').value
+  function pace(){
+    const p=$('pace')
+    p.selectedIndex=(p.selectedIndex+1)%p.options.length
+    p.onchange()
+  }
   $('sensitivity').onchange=()=>s.sensitivity=Number($('sensitivity').value)
   function toggleSound(){
     mute=!mute
     $('waves').setAttribute('d',mute?'M16 9l5 6m0-6-5 6':'M16 8q4 4 0 8M19 5q7 7 0 14')
   }
   const cam=()=>{mode=(mode+1)%3;post.reset()}
-  const input=controls($('game'),{camera:cam,pause:()=>menu(!paused),reset,start:audio.start,prism:()=>prismBox.click()})
+  const input=controls($('game'),{camera:cam,pause:()=>menu(!paused),reset,start:audio.start,prism:()=>prismBox.click(),pace})
   let pad={}
   $('audio').onclick=toggleSound
   $('camera').onclick=cam
@@ -121,7 +134,7 @@ async function main(){
   addEventListener('pointerdown',()=>audio.start())
   document.querySelectorAll('[data-key]').forEach(b=>{
     const up=()=>{keys.delete(b.dataset.key);b.classList.remove('active')}
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);b.classList.add('active')}
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);phone.tap();keys.add(b.dataset.key);b.classList.add('active')}
     b.oncontextmenu=e=>e.preventDefault()
     b.onlostpointercapture=b.onpointercancel=b.onpointerup=up
   })
@@ -136,6 +149,7 @@ async function main(){
       case 'KeyC':cam();break
       case 'KeyV':input.center();break
       case 'KeyT':prismBox.click();break
+      case 'KeyQ':if(!paused)pace();break
       case 'KeyJ':
         $('framegen').value=String(gen===1?(quality===3?4:2):1)
         $('framegen').onchange();break
@@ -156,7 +170,8 @@ async function main(){
       advance(s,keys,dt/n,pad)
       cars.step(s,dt/n)
     }
-    hud(s);audio.update(s,paused||mute,slow)
+    const clap=rain.step(dt,weather)
+    hud(s);audio.update(s,paused||mute,slow,weather*.5,clap)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
@@ -175,13 +190,14 @@ async function main(){
     const tag=route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
-    placeCamera(s,mode,visualDt/slow,input.view);player.update(s,visualDt)
+    placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
     cars.show(s)
     post.motion(s,visualDt)
     wake(s,player.root,visualDt,route===3,rh)
     tracks.update(s,camera,visualDt)
+    rain.draw(s,quality,rw,rh)
     gravel(s,player.root,visualDt,quality)
-    sun(player.root.position.x,quality,route===3,s.d,time)
+    sun(player.root.position.x,quality,route===3,s.d,time,s.chase)
     probe(s.speed>0||dirty||trippy,quality)
     post.render(s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
@@ -193,7 +209,7 @@ async function main(){
     pad=input.poll(elapsed,paused)
     if(!paused||dirty){
       draw(paused?0:elapsed,gen>1&&post.pending&&!dirty)
-      if(!paused)input.feedback(s,now)
+      if(!paused){phone.feedback(s,now);input.feedback(s,now)}
       dirty=false
       frames++
       if(now-start>650){
@@ -210,7 +226,7 @@ async function main(){
   draw(0)
   $('loading').hidden=true
   if(location.search.includes('test')){
-    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
+    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
   }
   start=last=performance.now()
   requestAnimationFrame(loop)
