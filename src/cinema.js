@@ -37,7 +37,7 @@ export function idleCamera(camera,player,cars,post){
       .sort((a,b)=>Math.abs(a.d-s.d)+(a.model===1?45:0)-Math.abs(b.d-s.d)-(b.model===1?45:0))[0]
   }
   function step(s,now,busy){
-    if(!enabled||busy||pointers.size||document.hidden||s.chase?.active||s.speed>.055||s.hit||s.air){
+    if(!enabled||busy||pointers.size||document.hidden||s.chase?.active||s.sprint?.rival||s.speed>.055||s.hit||s.air){
       wake();return
     }
     if(shot<0){

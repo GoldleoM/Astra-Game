@@ -2,7 +2,8 @@ import * as T from 'three'
 import binary from '../assets/fleet.bin'
 import {MeshoptDecoder} from 'meshoptimizer/decoder'
 import {pursuit} from './pursuit'
-import {resolveContact,steerAcross} from './contact'
+import {resolveContact,steerAcross,patrolContact} from './contact'
+import {harborSprint} from './sprint'
 import {fx} from './graphics'
 import {route,center,clamp,radial} from './world'
 import {fork,tangent} from './streets'
@@ -43,9 +44,9 @@ function models(){
     geo.setAttribute('position',new T.BufferAttribute(xyz,3))
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true))
     geo.setAttribute('kind',new T.BufferAttribute(kind,1))
-    geo.setAttribute('braking',new T.InstancedBufferAttribute(new Float32Array(72*2),2))
+    geo.setAttribute('braking',new T.InstancedBufferAttribute(new Float32Array(74*2),2))
     geo.setAttribute('pivot',new T.BufferAttribute(pivots,3))
-    geo.setAttribute('motion',new T.InstancedBufferAttribute(new Float32Array(72*4),4))
+    geo.setAttribute('motion',new T.InstancedBufferAttribute(new Float32Array(74*4),4))
     geo.setIndex(new T.BufferAttribute(indices,1))
     return geo
   })
@@ -157,6 +158,7 @@ const laneX=(d,dir,lane)=>-dir*(fork(d)+9-3.6*lane)
 export async function traffic(scene,probe){
   await MeshoptDecoder.ready
   const chase=pursuit(scene)
+  const sprint=harborSprint(scene)
   const fleet=[],mat=paint(probe),obj=new T.Object3D()
   function batch(geo,material,count){
     const b=new T.InstancedMesh(geo,material,count)
@@ -164,14 +166,21 @@ export async function traffic(scene,probe){
     b.instanceMatrix.setUsage(T.DynamicDrawUsage)
     scene.add(b);return b
   }
-  const batches=models().map(g=>batch(g,mat,72))
+  const batches=models().map(g=>batch(g,mat,74))
   const shadow=batch(new T.PlaneGeometry(3.28,6.57).rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({map:radial(.37),transparent:true,color:0x01020a,opacity:.91,depthWrite:false}),72)
-  const halo=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:radial(2.4),transparent:true,blending:T.AdditiveBlending,depthWrite:false}),144)
+    new T.MeshBasicMaterial({map:radial(.37),transparent:true,color:0x01020a,opacity:.91,depthWrite:false}),74)
+  const halo=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:radial(2.4),transparent:true,blending:T.AdditiveBlending,depthWrite:false}),148)
   const white=new T.Color(0xe0efff)
   let density=38,id=0,seed=13,anchor=0
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  function reset(n=density){chase.reset();density=n;fleet.length=id=0;seed=13}
+  function reset(n=density){chase.reset();sprint.reset();density=n;fleet.length=id=0;seed=13}
+  function addCar(model,dir,d,lane,fast,target){
+    const c={id:id++,model,dir,d,lane,goal:lane,fast,target,speed:target,color:palette[Math.floor(random()*palette.length)],timer:1+random()*4,contact:0,brake:0,
+      mass:[1520,2110,1740][model],vx:0,vd:0,offset:0,spin:0,rotation:0,yawRate:0,steer:0,dive:0,roll:0,
+      crossSpeed:0,crossAccel:0,reaction:1.62+.45*random()}
+    fleet.push(c)
+    return c
+  }
   function spawn(s,initial){
     for(let j=0;j<36;j++){
       const dir=random()<.5?1:-1
@@ -182,20 +191,18 @@ export async function traffic(scene,probe){
       const d=s.d+delta
       if(Math.abs(delta)<13||fleet.some(o=>o.dir===dir&&Math.abs(o.d-d)<13&&Math.abs(o.lane-lane)<1))continue
       const model=fast?2:Math.floor(random()*3)
-      fleet.push({id:id++,model,dir,d,lane,goal:lane,fast,target,speed:target,color:palette[Math.floor(random()*palette.length)],timer:1+random()*4,contact:0,brake:0,
-        mass:[1520,2110,1740][model],vx:0,vd:0,offset:0,spin:0,rotation:0,yawRate:0,steer:0,dive:0,roll:0,
-        crossSpeed:0,crossAccel:0,reaction:1.62+.45*random()})
+      addCar(model,dir,d,lane,fast,target)
       return
     }
   }
   function step(s,dt){
-    if(route!==3||!density){s.chase=chase.state;return}
+    if(route!==3||!density){s.chase=chase.state;s.sprint=sprint.state;return}
     const init=!fleet.length||Math.abs(s.d-anchor)>160
-    if(init)fleet.length=0
+    if(init){fleet.length=0;sprint.reset()}
     anchor=s.d
     for(let i=fleet.length-1;i>=0;i--){
       const z=fleet[i].d-s.d
-      if(z>310||z< -141)fleet.splice(i,1)
+      if(!fleet[i].racer&&(z>310||z< -141))fleet.splice(i,1)
     }
     for(let j=fleet.length;j<density;j++)spawn(s,init)
     const rel=s.yaw-tangent(s.d,s.x<0?-1:1)
@@ -205,7 +212,7 @@ export async function traffic(scene,probe){
     const split=fork(s.d)
     for(const c of fleet){
       const {dir,d}=c
-      c.timer-=dt;c.contact=Math.max(0,c.contact-dt)
+      c.timer-=dt;c.contact=Math.max(0,c.contact-dt);c.scrape=Math.max(0,(c.scrape||0)-dt)
       let gap=1e3,lead=c.target
       const playerLane=(split+9+dir*s.x)/3.6
       const ahead=dir*(s.d-d)
@@ -213,7 +220,7 @@ export async function traffic(scene,probe){
       const inPath=lane=>lane>Math.min(playerLane,future)-.62&&lane<Math.max(playerLane,future)+.62
       const relative=c.speed-dir*longitudinal
       const approaching=ahead>0&&ahead<Math.max(32,relative*2.3+10)&&inPath(c.lane)
-      const yielding=ahead< -7&&ahead> -Math.min(75,15-relative*1.65)&&relative< -6&&inPath(c.lane)
+      const yielding=!c.racer&&ahead< -7&&ahead> -Math.min(75,15-relative*1.65)&&relative< -6&&inPath(c.lane)
       if(ahead>0&&inPath(c.lane)){
         gap=ahead
         lead=Math.max(0,dir*longitudinal-8*s.braking)
@@ -224,13 +231,13 @@ export async function traffic(scene,probe){
       c.panic=Math.max(0,(c.panic||0)-dt)
       const emergency=approaching&&(relative>6||s.braking>.46||Math.abs(predicted)>.38)
       const unsafe=lane=>inPath(lane)&&Math.abs(ahead)<Math.max(18,Math.abs(relative)*1.95+8)
-      if(c.goal!==c.lane&&unsafe(c.goal)&&!inPath(Math.round(c.lane))&&!c.contact)c.goal=Math.round(c.lane)
+      if(c.goal!==c.lane&&unsafe(c.goal)&&!inPath(Math.round(c.lane))&&!c.contact&&!c.scrape)c.goal=Math.round(c.lane)
       for(const o of fleet){
         if(o===c||o.dir!==dir||Math.abs(c.lane-o.lane)>.69)continue
         const diff=dir*(o.d-d)
         if(diff>0&&diff<gap){gap=diff;lead=o.speed}
       }
-      const follow=6+c.speed*(c.fast?.55:1.15)
+      const follow=6+c.speed*(c.racer?.37:c.fast?.55:1.15)
       // A collision course overrides the normal lane-change cooldown. Reserve
       // a lane only if the other vehicles will clear it during the maneuver.
       if(danger&&!c.contact&&!c.panic&&unsafe(c.goal)){
@@ -246,7 +253,7 @@ export async function traffic(scene,probe){
           }))continue
           c.goal=lane;break
         }
-      }else if(!c.contact&&!c.panic&&c.goal===c.lane&&((c.timer<=0&&(gap<follow+10||c.fast))||((yielding||emergency)&&c.timer<=5))){
+      }else if(!c.contact&&!c.panic&&c.goal===c.lane&&((c.racer&&gap<follow+38&&c.timer<2)||(c.timer<=0&&(gap<follow+10||c.fast))||((yielding||emergency)&&c.timer<=5))){
         const first=yielding?-1:emergency?(future>=c.lane?-1:1):random()<.5?1:-1
         for(const side of [first,-first]){
           const lane=c.lane+side
@@ -254,15 +261,18 @@ export async function traffic(scene,probe){
           if(fleet.some(o=>o!==c&&o.dir===dir&&Math.abs(o.d-d)<(c.fast?17:30)&&(Math.abs(o.goal-lane)<.8||Math.abs(o.lane-lane)<.8)))continue
           c.goal=lane;break
         }
-        c.timer=(yielding||emergency)?5.45:c.fast?1.7+random()*3:4+random()*7
+        c.timer=c.racer?2.25:(yielding||emergency)?5.45:c.fast?1.7+random()*3:4+random()*7
       }
-      const turn=steerAcross(c,3.6*(c.goal-c.lane),c.panic||emergency||yielding,dt)
+      const turn=steerAcross(c,3.6*(c.goal-c.lane),c.racer||c.panic||emergency||yielding,dt)
       c.lane=Math.abs(c.goal-c.lane)<.003&&!turn?c.goal:c.lane+turn*dt/3.6
       const room=Math.max(0,gap-5)
       const safe=Math.sqrt(lead*lead+15*room)
       const desired=Math.min(c.target+(yielding?3:0),safe,Math.max(0,lead+(gap-follow)*.68))
       const stop=danger&&ahead>0&&(unsafe(c.goal)||ttc<.74)
-      const delta=clamp(((c.contact||stop?0:desired)-c.speed)*1.9,stop?-14:-10,(c.fast?6:2.65)*1620/c.mass)
+      // Let a shunted car roll out of the impact instead of commanding
+      // full braking while the driver is trying to steer off its bumper.
+      const pushed=(c.contact||c.scrape)&&ahead<0&&dir===1
+      const delta=pushed?-.55:clamp(((stop?0:desired)-c.speed)*1.9,stop?-14:-10,(c.racer?9:c.fast?6:2.65)*1620/c.mass)
       c.speed=Math.max(0,c.speed+dt*delta)
       c.brake=delta< -1.3?1:Math.max(0,c.brake-3*dt)
       const heading=tangent(d,-dir),bend=(tangent(d+3,-dir)-tangent(d-3,-dir))/6
@@ -274,18 +284,26 @@ export async function traffic(scene,probe){
       c.yawRate-=dt*(c.rotation*(c.contact?1:14)+c.yawRate*(c.contact?1.8:6))
       c.rotation+=c.yawRate*dt
       c.vx*=Math.exp(-dt*3.8);c.vd*=Math.exp(-dt*3.8)
-      c.offset=clamp(c.offset+c.vx*dt,-3,3)*Math.exp(-dt*(c.contact?.15:1.24))
+      c.offset=(c.offset+c.vx*dt)*Math.exp(-dt*(c.scrape?0:c.contact?.15:1.24))
       c.d+=dt*(dir*c.speed*Math.cos(c.angle)+c.vd)
       c.x=center(c.d)+laneX(c.d,dir,c.lane)+c.offset
       const moving=s.speed>1.5
       if(resolveContact(s,c)&&moving)chase.hit(s,c)
     }
     chase.step(s,dt,fleet)
+    const rival=sprint.state.rival
+    if(rival)for(const other of fleet)if(other!==rival)patrolContact(rival,other)
+    sprint.step(s,dt,fleet,lane=>{
+      const c=addCar(2,1,s.d-10,lane,true,Math.min(76,s.forward+9))
+      c.angle=tangent(c.d,-1);c.x=center(c.d)+laneX(c.d,1,lane)
+      return c
+    })
   }
   function show(s){
     for(const b of batches)b.count=0
     shadow.count=halo.count=0
     chase.show(s)
+    sprint.show(s)
     if(route===3)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
       if(dist>318)continue
@@ -319,5 +337,5 @@ export async function traffic(scene,probe){
       }
     }
   }
-  return {step,show,reset,fleet,chase}
+  return {step,show,reset,fleet,chase,sprint}
 }

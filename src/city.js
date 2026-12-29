@@ -1,5 +1,6 @@
 import {fork,tangent,fallen,phase,medianOpen,road as shoulder} from './streets'
 import {lampStandard} from './lamp'
+import {coconutPalm} from './palms'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {point,heading,radial,center,PI} from './world'
@@ -137,6 +138,7 @@ export async function metropolis(scene,tex){
   const store=[sign('PULSE  /  24','#37dcff'),sign('APEX','#ff367e'),sign('TOKYO  08','#ff7748'),sign('NOVA','#bb6aff')]
   const glow=radial(2.2)
   const standard=lampStandard()
+  const palm=coconutPalm()
   const apron=new T.PlaneGeometry().rotateX(-PI*.5)
   const spill=new T.MeshBasicMaterial({map:radial(1.5),transparent:true,blending:T.AdditiveBlending,depthWrite:false})
   const glowColors=[0xff9d44,0xffc779,0xfc7547,0xffedd6,0xffb45a,0x579eff,0xff9347,0x56cbff,0xff3985]
@@ -168,6 +170,15 @@ export async function metropolis(scene,tex){
         const s=start+3+i*6
         put(deck,s,side*8.1,.025,5.49,.31,6.56)
         put(metal,s,side*5.41,.159,.23,.27,6.21)
+        if((s-15)%24===0||((s-9)%24===0&&side<0&&fork(s)>17)){
+          const h=.79+.36*(.5+.5*Math.sin(s*.184+side))
+          const tint=Math.sin(s*.115)>0?0x41fcd6:side===1?0xff6b99:0x5bafff
+          const x=side*(6.96+.22*Math.cos(s*.076))
+          put(palm.material,s,x,.21,1,h,1,tint,s*3.14+side,1,palm.geometry)
+          put(stone,s,x,.29,1.56,.29,1.56,0x443b48)
+          put(plain,s,x,.44,1.31,.035,1.31,tint,-heading(s),1.3)
+          put(spill,s,x,.46,4.8,1,4.8,tint,-heading(s),.51,apron)
+        }
         put(plain,s,side*5.274,.173,.031,.032,6.2,side<0?0x22c9ff:0xff419f,-heading(s),2.5)
         if((s-3)%24===0){
           lampId=side+'@'+s
@@ -294,6 +305,13 @@ export async function metropolis(scene,tex){
           if(!home){
             part(metal,0,depth*.5,roof+7,.18,8,.18)
             part(plain,0,depth*.5,roof+11.1,.25,.28,.25,0xff2421,3.15)
+            if(idx%5===0){
+              for(const corner of [-1,1]){
+                part(plain,corner*(width*.5-.4),.45,roof*.5+2.6,.11,roof-5,.11,col,1.8)
+                part(plain,corner*(width*.5-.4),.45,roof+2.2,.14,4.4,.14,col,2.4)
+              }
+              part(plain,0,.45,roof+.15,.14,.18,width,col,2.2)
+            }
           }
           // Projecting sign boxes have a back plate and two support brackets.
           if(idx%4!==2){
@@ -313,6 +331,21 @@ export async function metropolis(scene,tex){
         }else{
           put(metal,s,side*9.56,.53,.15,1.1,20.6)
           put(plain,s,side*9.52,1.1,.14,.067,20.6,0x39c2ff,angle,2.3)
+          // Warm strings of market lights along the open quay.
+          put(metal,s-10,side*9.4,2.43,.11,4.82,.11)
+          put(metal,s+10,side*9.4,2.43,.11,4.82,.11)
+          for(let j=0;j<14;j++){
+            const at=s-10+j*20/14,y=4.78-.93*Math.sin(PI*j/14)
+            const next=at+20/14,dy=4.78-.93*Math.sin(PI*(j+1)/14)-y
+            const a=point(at,side*(fork(at)+shoulder+4.16),y+.08)
+            const b=point(next,side*(fork(next)+shoulder+4.16),y+dy+.08)
+            obj.position.lerpVectors(a,b,.5);obj.position.z+=start
+            obj.scale.set(.032,.032,b.distanceTo(a))
+            obj.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),b.sub(a).normalize())
+            obj.updateMatrix();record(metal,0x403428,1,box)
+            put(plain,at,side*9.4,y,.108,.16,.108,0xffac59,4.2)
+            put(lamps,at,side*9.4,y,1.24,1.24,1,0xffbd65,angle+PI*.5,.49,planes)
+          }
         }
       }
     }

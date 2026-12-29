@@ -23,22 +23,29 @@ export function resolveContact(s,c,ma=1620){
   const ax=tx*(mid-along)-nx*na,az=tz*(mid-along)-nz*na
   const bx=tx*mid+nx*nb,bz=tz*mid+nz*nb
   const mb=c.mass,ia=ma*(2480/1620),ib=mb*1.78
-  const correction=Math.max(0,depth-.007)*.62
-  const move=correction*mb/(ma+mb)
+  // A sustained bumper scrape should separate the bodies while preserving
+  // tangential speed and steering input. Only the first hit gets full friction.
+  const sliding=c.scrape>0
+  c.scrape=.32
+  const correction=depth+(sliding?.012:.025)
+  const move=correction*(sliding?.18:mb/(ma+mb))
   const old=center(s.d)
   s.d+=move*nz;s.x+=move*nx+old-center(s.d)
-  c.offset-=(correction-move)*nx;c.x-=(correction-move)*nx;c.d-=(correction-move)*nz
+  const oldD=c.d
+  c.x-=(correction-move)*nx;c.d-=(correction-move)*nz
+  c.offset+=center(oldD)-center(c.d)-(correction-move)*nx
   const dx=s.forward*a+s.sideSpeed*b+s.omega*az-(c.dir*c.speed*Math.sin(c.angle)+c.vx+c.yawRate*bz)
   const dz=s.forward*b-s.sideSpeed*a-s.omega*ax-(c.dir*c.speed*Math.cos(c.angle)+c.vd-c.yawRate*bx)
   const closing=-(dx*nx+dz*nz)
   if(closing<=0)return
   const inverse=(i,j)=>1/ma+1/mb+(az*i-ax*j)**2/ia+(bz*i-bx*j)**2/ib
-  const normal=closing*(closing>2?1.13:1)/inverse(nx,nz)
-  const friction=clamp(-(dx*tx+dz*tz)/inverse(tx,tz),-.29*normal,.29*normal)
+  const normal=(closing+(closing>2?Math.min(5,closing*.23):0))/inverse(nx,nz)
+  const drag=(sliding?.018:.13)*normal
+  const friction=clamp(-(dx*tx+dz*tz)/inverse(tx,tz),-drag,drag)
   const fx=normal*nx+friction*tx,fz=normal*nz+friction*tz
   s.forward=clamp(s.forward+(a*fx+b*fz)/ma,-11,77)
   s.sideSpeed+=(b*fx-a*fz)/ma
-  s.omega=clamp(s.omega+(az*fx-ax*fz)/ia,-1.85,1.85)
+  s.omega=clamp(s.omega+(az*fx-ax*fz)/ia*(sliding?.22:1),-1.85,1.85)
   s.rollRate+=clamp((b*fx-a*fz)/ma*.022,-.33,.33)
   s.pitchRate+=clamp((a*fx+b*fz)/ma*.014,-.22,.22)
   s.speed=Math.hypot(s.forward,s.sideSpeed)
@@ -57,7 +64,11 @@ export function resolveContact(s,c,ma=1620){
     }
     c.contact=Math.min(1.3,.21+closing*.028)
     c.dive=clamp(advance*.003,-.036,.036)
-    if(c.dir<0||closing>9)c.goal=clamp(Math.round(c.lane)-c.dir*Math.sign(nx||1),0,5)
+    if(!sliding&&(c.dir<0||closing>5)){
+      const side=Math.sign((x*v-z*u)||nx*v-nz*u||1)
+      c.goal=clamp(Math.round(c.lane)-c.dir*side,0,5)
+      c.timer=2.4
+    }
     return true
   }
 }

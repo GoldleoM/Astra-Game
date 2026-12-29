@@ -100,7 +100,8 @@ try{
    const civilian={...unit,dir:1,model:0,mass:1520,speed:8,
      x:unit.x+4.1*Math.sin(unit.angle),d:unit.d+4.1*Math.cos(unit.angle)}
    chase.step(s,.005,[civilian])
-   const crash=unit.contact>0&&civilian.contact>0&&unit.speed<36&&civilian.speed>10
+   const yielded=unit.contact===0&&civilian.contact===0&&unit.speed<10&&civilian.speed===8&&
+     Math.hypot(unit.d-civilian.d,unit.x-civilian.x)>5
    // Hold the separation constant at a player speed of 144 km/h.
    s.forward=s.speed=40
    chase.reset()
@@ -130,11 +131,72 @@ try{
    gap(799,1);const reset=s.chase.escape
    gap(802,999);const pending=s.chase.active
    gap(802,1)
-   return {crash,started,cleared,before,result,escaping,reset,pending,escaped:s.chase.result}
+   return {yielded,started,cleared,before,result,escaping,reset,pending,escaped:s.chase.result}
  })
- console.log('Patrol collision and moving bust',police)
+ console.log('Patrol avoidance and moving bust',police)
  assert.ok(police.escaping>4.9&&police.reset===0&&police.pending&&police.escaped==='ESCAPED')
- assert.ok(police.crash&&police.started>1.8&&police.cleared===0&&police.before&&police.result==='BUSTED')
+ assert.ok(police.yielded&&police.started>1.8&&police.cleared===0&&police.before&&police.result==='BUSTED')
+ await page.keyboard.press('r')
+ const run=await page.evaluate(()=>{
+   const {s,cars,keys,menu,draw}=testDrive
+   menu(true);document.querySelector('#overlay').hidden=true
+   cars.reset(1);cars.step(s,0)
+   const c=cars.fleet[0]
+   Object.assign(c,{d:4,dir:1,lane:2,goal:2,speed:11,target:15,contact:0})
+   s.speed=s.forward=36
+   keys.add('KeyW');keys.add('KeyD')
+   cars.step(s,.005)
+   const hit=c.contact>0
+   for(let i=0;i<12;i++)draw(.085)
+   const recovery={hit,steer:s.steerAngle,speed:s.speed,scrape:c.scrape,separation:Math.hypot(c.x-testDrive.player.root.position.x,s.d-c.d)}
+   keys.clear()
+   return recovery
+ })
+ console.log('Recovery at full throttle',run)
+ assert.ok(run.hit&&run.steer>.065&&run.speed>12&&run.scrape===0)
+ await page.keyboard.press('r')
+ const race=await page.evaluate(()=>{
+   const {s,cars,menu,draw}=testDrive
+   menu(true);document.querySelector('#overlay').hidden=true
+   cars.reset(1);cars.step(s,0)
+   Object.assign(cars.fleet[0],{d:280,dir:-1})
+   const state=cars.sprint.state
+   const delay=state.wait
+   state.wait=0
+   Object.assign(s,{speed:29,forward:29,throttle:true})
+   for(let i=0;i<850&&state.phase!=='race';i++){
+     s.d+=.275
+     cars.step(s,.01)
+   }
+   const length=state.end-Math.max(state.rival?.d||0,s.d)
+   const phase=state.phase
+   state.end=s.d+46
+   draw(0)
+   return {delay,length,phase}
+ })
+ console.log('Rolling start',race)
+ assert.ok(race.delay>=11&&race.delay<=26&&[900,1100,1300].includes(Math.round(race.length))&&race.phase==='race')
+ await page.screenshot({path:'tools/sprint.jpg',quality:95})
+ const result=await page.evaluate(()=>{
+   const {s,cars}=testDrive
+   s.d=cars.sprint.state.end+.1
+   cars.step(s,.005)
+   return s.sprint.result
+ })
+ assert.equal(result,'SPRINT WON')
+ const interruption=await page.evaluate(()=>{
+   const {s,cars}=testDrive
+   cars.reset(1);cars.step(s,0)
+   s.d=0;s.x=-14.25;s.forward=s.speed=30;s.hit=0
+   cars.fleet[0].d=220;cars.fleet[0].dir=-1
+   Object.assign(cars.sprint.state,{wait:0})
+   cars.step(s,.005)
+   const encounter=s.sprint.phase
+   for(let i=0;i<3;i++)cars.chase.hit(s,{})
+   cars.step(s,.005)
+   return [encounter,s.sprint.phase,s.sprint.rival,s.chase.active]
+ })
+ assert.deepEqual(interruption,['invite','free',null,true])
  assert.deepEqual(errors,[])
  console.log('Traffic controls, emergency maneuvers, collisions, escape and capture passed')
 }finally{await browser.close()}

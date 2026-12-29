@@ -36,6 +36,14 @@ function minimap(s){
     }
     g.lineWidth=7;g.strokeStyle='#fff';g.stroke()
   }
+  const rival=s.sprint?.rival
+  if(rival){
+    const [x,y]=loc(rival.d,rival.x-point(rival.d).x)
+    g.save();g.translate(x,y);g.rotate(PI*.25)
+    g.fillStyle='#ffbf18';g.fillRect(-10,-10,20,20)
+    g.strokeStyle='#302005';g.lineWidth=3;g.strokeRect(-10,-10,20,20)
+    g.restore()
+  }
   for(const c of s.chase?.units||[]){
     const pos=loc(c.d,c.x-point(c.d).x)
     g.beginPath();g.arc(...pos,10,0,PI*2)
@@ -91,7 +99,21 @@ export function hud(s){
     alert='PURSUIT<small>'+goal+'</small>'
   }else if(police?.notice)alert=police.result||'COLLISION '+police.hits+' / '+police.required+'<small>POLICE ALERT</small>'
   $('event').classList.toggle('pursuit',!!police?.active)
-  const message=alert||drift||label||(s.pace&&!s.boosting?'<small>'+s.pace+' KM/H LIMIT</small>':'')
+  const race=s.sprint
+  let sprint=''
+  if(race?.rival){
+    const gap=race.rival.d-s.d
+    if(race.phase==='race'){
+      const left=Math.max(0,Math.ceil(race.end-s.d))
+      sprint=(gap>0?'2ND':'1ST')+' / 2<small>'+left+' M LEFT · '+Math.round(Math.abs(gap))+' M '+(gap>0?'BEHIND':'AHEAD')+'</small>'
+    }else{
+      const hint=race.phase==='invite'?'GOLD CAR APPROACHING':gap>=39?'CATCH THE GOLD CAR':
+        'KEEP UP TO RACE · '+(2-race.follow).toFixed(1)+' S'
+      sprint='HARBOR SPRINT<small>'+hint+'</small>'
+    }
+  }else if(race?.result)sprint=race.result+'<small>HARBOR SPRINT</small>'
+  $('event').classList.toggle('sprint',!!sprint&&!police?.active)
+  const message=(police?.active?alert:sprint||alert)||drift||label||(s.pace&&!s.boosting?'<small>'+s.pace+' KM/H LIMIT</small>':'')
   if($('event').innerHTML!==message)$('event').innerHTML=message
 }
 export function effects(options){

@@ -6,7 +6,7 @@
 
 Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves.
 
-Traffic responds to braking and predicted lane changes. Hit three different vehicles while moving to trigger a two-car pursuit. Pull 800 metres ahead of both units for ten seconds to escape. Police within 10 metres for ten continuous seconds will bust you at any speed. Pull outside that radius to reset the countdown. Patrol cars can collide with traffic. The drive continues either way.
+Traffic responds to braking and predicted lane changes. Hit three different vehicles while moving to trigger a two-car pursuit. Pull 800 metres ahead of both units for ten seconds to escape. Police within 10 metres for ten continuous seconds will bust you at any speed. Pull outside that radius to reset the countdown. Patrol cars slow down for bends, leave a safety gap behind traffic and yield to merging cars. The drive continues either way.
 
 Thunderstorm is the default. Select Rain or Clear from the pause menu to turn off lightning. The game respects reduced motion for lightning and police strobes. On touch devices, use the fullscreen button. On iPhone, add the game to the Home Screen from Safari and open it as a web app. Phone vibration requires browser support.
 
@@ -34,6 +34,10 @@ For a drift, enter a bend at around 80–100 km/h. Turn, tap the handbrake, rele
 Connect the controller and press a button while the game has focus. Click once in the window if the browser has muted audio. Check the controller status and select rumble strength in the pause menu. Actual vibration depends on what the browser, operating system and controller expose through the [Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/GamepadHapticActuator/playEffect). Grip rumble works independently of trigger support. Steering response and assist are adjustable. Set assist to Off to remove the road-following correction.
 
 Prism defaults on unless reduced motion is requested by the OS. It adds moving arches, saturated neon colors and speed-dependent image distortion. Disable it with **T**. Change graphics quality with **G**. Street reflections use the wet pavement as a live mirror. F3 shows the render size, frame rate, triangle and draw counts, and JavaScript heap when available.
+
+## Harbor Sprint
+
+Drive in Sport on the left carriageway with traffic enabled. A gold challenger can pull alongside at random after 11–26 seconds of driving above 47 km/h. Follow within 39 metres under throttle for two seconds to take the challenge, or ease off to let it pass. Race to the gold finish gate on either carriageway. Sprints range from 900 to 1,300 metres. A police pursuit interrupts the race.
 
 ## Rendering options
 
