@@ -141,10 +141,10 @@ async function main(){
     $('online').hidden=true
     $('mainPanel').hidden=false;$('racePanel').hidden=true
     $('mainMenu').hidden=lobby.active
-    $('reset').hidden=lobby.active||!!race.duel?.live
+    $('reset').hidden=lobby.active||!!race.duel?.live&&!race.duel.host
     $('resume').firstChild.textContent=lobby.active?'Back to menu ':'Resume drive '
     $('raceOption').hidden=race.active||lobby.active;$('raceExit').hidden=!race.active
-    $('reset').firstChild.textContent=race.active?'Restart race ':'Restart drive '
+    $('reset').firstChild.textContent=race.duel?.live?'Restart race in lobby ':race.active?'Restart race ':'Restart drive '
     $('difficulty').disabled=$('pace').disabled=race.active
     $('traffic').disabled=!!race.duel?.live
     $('title').textContent=tune?'Graphics':lobby.active?'Settings':race.duel?.live?'Clock running':'Paused'
@@ -172,7 +172,7 @@ async function main(){
     $('raceScore').hidden=!finished
     $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
     raceDetails()
-    $('raceStart').firstElementChild.textContent=race.duel?.live?'Race a friend':finished?'Race again':'Start race'
+    if(!race.duel?.live)$('raceStart').firstElementChild.textContent=finished?'Race again':'Start race'
     $('raceBack').textContent=finished?'Free drive':'Back'
     $('raceStart').focus({preventScroll:true})
   }
@@ -210,6 +210,14 @@ async function main(){
     $('raceInfo').textContent=message
     if(race.duel?.live){
       const remaining=race.field.filter(o=>!o.finished)
+      const duel=race.duel
+      $('raceStart').firstElementChild.textContent=duel.ended?'Race a friend':duel.waiting?'Returning…':'Return to lobby'
+      if(duel.ended){$('raceInfo').textContent='The host left. This lobby is closed.';return}
+      if(duel.error){$('raceInfo').textContent=duel.error;return}
+      if(duel.waiting){
+        $('raceInfo').textContent=duel.host?'Returning once the other drivers finish.':'Waiting for the host to return to the lobby.'
+        return
+      }
       $('raceInfo').textContent=remaining.length?'Waiting for '+remaining.map(o=>o.name).join(', ')+'…':
         race.field.some(o=>o.left)?'Race complete. Disconnected drivers are marked DNF.':'All drivers finished.'
     }
@@ -232,7 +240,10 @@ async function main(){
     race.leave()
     reset()
   }
-  function reset(){if(!race.duel?.live)restart(race.active,race.duel)}
+  function reset(){
+    if(!race.duel?.live)return restart(race.active,race.duel)
+    if(paused&&race.duel.host&&race.phase!=='finished')race.duel.returnToLobby(true)
+  }
   function restart(racing,duel=null){
     victory=0;$('photoFinish').hidden=true
     fallen.clear();input.center();input.stop();cars.reset(duel?.live?18:Math.max(racing?18:0,+$('traffic').value))
@@ -279,7 +290,8 @@ async function main(){
   const openFriends=friends(race,duel=>{
     race.select(duel.distance);$('raceLength').value=String(duel.distance)
     lobby.close();restart(true,duel)
-  },raceMenu,refreshLive,lobby,lineup)
+  },raceMenu,refreshLive,lobby,lineup,showLobby)
+  function showLobby(){home();raceMenu();openFriends()}
   $('friendButton').onclick=openFriends
   $('raceLength').onchange=()=>{race.select(+$('raceLength').value);raceDetails()}
   $('endless').onclick=()=>{lobby.close();freeDrive()}
@@ -287,7 +299,7 @@ async function main(){
   $('homeSettings').onclick=()=>menu(true)
   $('raceOption').onclick=$('ghostButton').onclick=raceMenu
   $('raceStart').onclick=()=>{
-    if(race.duel?.live){home();raceMenu();openFriends();return}
+    if(race.duel?.live)return race.duel.ended?showLobby():race.duel.returnToLobby()
     lobby.close();restart(true,race.duel)
   }
   $('raceExit').onclick=freeDrive

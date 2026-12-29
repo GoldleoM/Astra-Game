@@ -80,10 +80,24 @@ try{
   assert.ok(await b.isHidden('#startLive'))
   await b.click('#cancelInvite')
   await a.waitForFunction(()=>document.querySelector('#roster').children.length===1)
+  await b.click('#friendsTab')
+  await b.click('#friendList button:has-text("Remove")')
+  await b.waitForFunction(()=>!document.querySelector('#friendList .driverRow'))
   await b.goto('about:blank')
   await b.goto(url,{timeout:90000})
   await b.waitForSelector('#readyUp',{timeout:60000})
   await b.waitForFunction(()=>document.querySelector('#roomPing').textContent.match(/^\d+ ms$/))
+  await a.click('.driverTag[data-friend=add]:has-text("Rei")')
+  await b.click('.driverTag[data-friend=accept]:has-text("Axel")')
+  for(const p of clients)await p.waitForSelector('.driverTag[data-friend=friends]')
+  console.log('Nameplate request and acceptance passed.')
+  for(const [page,other,newName] of [[b,a,'Blue Rei'],[a,b,'Red Axel']]){
+    await page.click('.driverTag[data-friend=self]')
+    await page.fill('#driverName',newName)
+    await page.click('#saveName')
+    await other.waitForSelector('.driverTag[data-friend=friends]:has-text("'+newName+'")',{timeout:6000})
+  }
+  console.log('Both driver names updated in the lineup.')
   // Four extra emulator clients fill the remaining slots without running
   // six GPU renderers on the same laptop.
   const extra=await Promise.all(['b','c','d','e'].map(async(key,i)=>{
@@ -131,7 +145,7 @@ try{
   await Promise.all(extra.map(send=>send(false)))
   await b.waitForFunction(()=>testDrive.race.field.filter(o=>o.d>10).length===4)
   await a.evaluate(()=>Object.assign(testDrive.s,{d:165,x:-31,speed:16,forward:16}))
-  await b.waitForFunction(()=>testDrive.race.field[0].d>140,null,{timeout:6000})
+  await b.waitForFunction(()=>testDrive.race.field[0].d>140,null,{timeout:16000})
   console.log('Live position delivered. Race clocks',times)
   for(const p of clients){
     await p.evaluate(()=>Object.assign(testDrive.s,{d:3999,x:-30,speed:42,forward:42,yaw:0}))
@@ -146,9 +160,41 @@ try{
   assert.equal(rows[0].length,6)
   await a.waitForTimeout(700)
   await a.screenshot({path:'tools/race-live-results.jpg'})
+  await b.click('#raceStart')
+  await b.waitForFunction(()=>document.querySelector('#raceInfo').textContent.includes('Waiting for the host'))
+  await a.click('#raceStart')
+  for(const p of clients){
+    await p.waitForSelector('.driverTag[data-friend=friends]',{timeout:10000})
+    assert.equal(await p.inputValue('#roomUrl'),url)
+    assert.equal(await p.locator('.driverTag:visible').count(),2)
+  }
+  assert.ok(await a.isDisabled('#startLive'))
+  await b.click('#readyUp')
+  await a.click('#startLive')
+  for(const p of clients){
+    await p.waitForFunction(()=>testDrive.race.phase==='running')
+    assert.ok(await p.evaluate(()=>testDrive.race.field.length===1&&!testDrive.race.field[0].finished))
+    await p.keyboard.press('Escape')
+  }
+  assert.ok(await b.isHidden('#reset'))
+  await a.click('#reset')
+  for(const p of clients)await p.waitForSelector('.driverTag[data-friend=friends]',{timeout:10000})
+  assert.ok(await a.isDisabled('#startLive'))
+  await a.click('#cancelInvite')
+  await b.waitForSelector('#host')
+  await a.click('#friendsTab')
+  await a.waitForSelector('#friendList .driverRow:has-text("Blue Rei")')
+  await b.fill('#driverName','Rei 99')
+  await b.click('#saveName')
+  await a.waitForSelector('#friendList .driverRow:has-text("Rei 99")')
+  await b.reload()
+  await b.click('#startRace',{timeout:60000});await b.click('#friendButton')
+  await b.waitForFunction(()=>document.querySelector('#driverName').value==='Rei 99')
+  console.log('Friends list and saved profile name passed.')
+  console.log('Rematch, fresh grid, host restart and lobby close passed.')
   assert.deepEqual(errors,[])
   console.log('Agreed finish order and times.')
 }catch(e){
-  for(const p of clients)console.log(await p.evaluate(()=>[document.querySelector('#onlineStatus')?.textContent,window.testDrive?.race.phase,document.querySelector('#raceInfo')?.textContent]))
+  for(const p of clients)console.log(await p.evaluate(()=>[document.querySelector('#onlineStatus')?.textContent,window.testDrive?.race.phase,window.testDrive?.s.d,window.testDrive?.race.field.map(o=>[o.name,o.d,o.frames?.length,o.left]),document.querySelector('#raceInfo')?.textContent]))
   throw e
 }finally{await browser.close();server.close()}

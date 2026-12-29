@@ -25,10 +25,11 @@ const message=e=>({
   'auth/account-exists-with-different-credential':'Sign in with your existing email and password.'
 })[e.code]||(e instanceof RangeError?e.message:'Could not connect. Check the invite and your connection.')
 
-export function friends(race,launch,back,refresh,garage,lineup){
+export function friends(race,launch,back,refresh,garage,lineup,showLobby){
   let auth,db,uid,profile={},offset=0,connected=false,pending=false,session,network
   let link
   function drawer(open){
+    if(!open&&session&&profile.name)$('driverName').value=profile.name
     $('sharePanel').hidden=!open
     $('roomPanel').inert=open
     $('cancelInvite').inert=open
@@ -36,6 +37,11 @@ export function friends(race,launch,back,refresh,garage,lineup){
   }
   $('openInvites').onclick=()=>drawer(true)
   $('hideInvites').onclick=()=>drawer(false)
+  function editName(){
+    drawer(true)
+    $('driverName').focus()
+    $('driverName').select()
+  }
   const path=p=>ref(db,p)
   const personal=()=>path('drivers/'+uid)
   const now=()=>Date.now()+offset
@@ -57,7 +63,10 @@ export function friends(race,launch,back,refresh,garage,lineup){
     $('inviteDrawer').hidden=!live
     if(!live)lineup.clear()
     $('onlineTitle').textContent=live?'Race lobby':'Race a friend'
-    $('driverRow').hidden=$('onlineTabs').hidden=$('inviteActions').hidden=!!code
+    if(live)$('hideInvites').after($('driverRow'))
+    else $('onlineTabs').before($('driverRow'))
+    $('driverRow').hidden=!!code&&!live
+    $('onlineTabs').hidden=$('inviteActions').hidden=!!code
     $('roomPanel').hidden=!live
     $('ticket').hidden=!code
     $('myInvite').value=code
@@ -104,7 +113,7 @@ export function friends(race,launch,back,refresh,garage,lineup){
         if(user.uid!==uid)return
         profile=p||{}
         $('driverName').value=profile.name||'Racer'+uid.slice(-4)
-        network=social(db,uid,prepare,run,status,joinRoom)
+        network=social(db,uid,prepare,run,status,joinRoom,editName)
         ready();followLink()
       }catch{status('Unable to load your profile. Check your connection.')}
     })
@@ -143,10 +152,25 @@ export function friends(race,launch,back,refresh,garage,lineup){
   }
   async function prepare(){
     if(!connected)throw new RangeError('Waiting for a connection. Try again shortly.')
-    if(!/^[a-zA-Z0-9_-]{2,12}$/.test(name()))throw new RangeError('Use 2–12 letters, numbers, underscores or hyphens for your driver name.')
+    if(!/^[a-zA-Z0-9_ -]{2,12}$/.test(name()))throw new RangeError('Use 2–12 letters, numbers, spaces, underscores or hyphens.')
     const driver=name()
-    await update(personal(),{name:driver})
+    const changes={['drivers/'+uid+'/name']:driver}
+    if(session){
+      const {host,code,seat}=session
+      changes['rooms/'+code+(host?'':'/seats/'+seat.key)+'/name']=driver
+    }
+    await update(ref(db),changes)
     profile.name=driver
+  }
+  $('driverRow').onsubmit=e=>{
+    e.preventDefault()
+    run(async()=>{
+      await prepare()
+      $('driverName').value=profile.name
+      $('driverName').blur()
+      if(session)drawer(false)
+      status('Driver name saved as '+profile.name+'.')
+    })
   }
   async function replace(key,collection){
     const code=randomCode()
@@ -181,7 +205,7 @@ export function friends(race,launch,back,refresh,garage,lineup){
     await set(room,{owner:uid,name:profile.name,...garage.livery,distance:race.length,created:serverTimestamp()})
     await enter(code,room,true)
   })
-  async function joinRoom(code){
+  async function joinRoom(code,pad){
     const room=path('rooms/'+code)
     for(let attempt=0;attempt<6;attempt++){
       let data
@@ -189,7 +213,8 @@ export function friends(race,launch,back,refresh,garage,lineup){
       if(!data||data.start||now()-data.created>600000)throw new RangeError('Room expired, closed or already racing.')
       if(data.owner===uid)return enter(code,room,true)
       const existing=slots.find(k=>data.seats?.[k]?.uid===uid)
-      const key=existing||slots.find(k=>!data.seats?.[k])
+      const preferred=slots[pad-1]
+      const key=existing||(preferred&&!data.seats?.[preferred]?preferred:slots.find(k=>!data.seats?.[k]))
       if(!key)throw new RangeError('Room full. Six drivers have joined.')
       const seat=path('rooms/'+code+'/seats/'+key)
       try{await set(seat,{uid,name:profile.name,...garage.livery,ready:false})}catch{continue}
@@ -241,11 +266,16 @@ export function friends(race,launch,back,refresh,garage,lineup){
         me.ready?'Ready. Waiting for the host to start.':'Ready up to race.')
     },lost)
   }
+  function rejoin(code,pad){
+    showLobby()
+    status('Returning to lobby…')
+    run(()=>joinRoom(code,pad))
+  }
   function begin(current,data){
     if(session!==current)return
     current.off?.();session=null
     current.disconnect.cancel().catch(()=>{})
-    const duel=liveRace({db,uid,code:current.code,room:data,now,connected:()=>connected,race,refresh,stopPing:current.stopPing})
+    const duel=liveRace({db,uid,code:current.code,room:data,now,connected:()=>connected,race,refresh,stopPing:current.stopPing,rejoin})
     ticket()
     if($('online').hidden)duel.close()
     else launch(duel)

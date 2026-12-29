@@ -136,6 +136,8 @@ select{background:#233348;padding:6px;border-radius:4px}
 #online input{user-select:text;-webkit-user-select:text;touch-action:auto;color:white;background:#070e20;border:1px solid #bddfff55;min-width:0;width:65%;padding:10px;border-radius:6px;font:16px Barlow}
 #online input::placeholder{color:#b2c4d7}
 #online label{padding:7px 0}
+#online #driverRow label{width:auto;margin-top:8px}
+#online #driverRow{margin-bottom:12px}
 #online #myInvite{width:100%;text-align:center;letter-spacing:1px}
 #online .pair{display:flex;gap:8px}
 #online button{justify-content:center}
@@ -193,6 +195,15 @@ body:has(#overlay.lineup) :is(#hud,#showroom){visibility:hidden}
 .driverTag[data-state=ready]{--tint:#5bffd3}
 .driverTag strong{display:block;font:clamp(16px,1.55vw,30px)/1 Dial}
 .driverTag span{font-size:clamp(10px,.8vw,16px);color:var(--tint);letter-spacing:1px}
+#online.lobby button.driverTag{display:block;width:auto;margin:0;border:0;border-bottom:2px solid var(--tint);background:#030d21e8;opacity:1;cursor:default}
+#online.lobby button.driverTag:not(:disabled){cursor:pointer}
+.driverTag::after{position:absolute;left:100%;top:50%;transform:translateY(-50%);background:#071627ef;padding:3px 5px;border-radius:0 4px 4px 0;color:#85fbff;font:15px Barlow}
+.driverTag[data-friend=add]::after{content:'+'}
+.driverTag[data-friend=self]::after{content:'✎'}
+.driverTag[data-friend=accept]::after{content:'✓';background:#6cffc9;color:#04182d}
+.driverTag[data-friend=sent]::after{content:'…'}
+.driverTag[data-friend=friends]::after{content:'✓';color:#6cffc9}
+#online.lobby button.driverTag:not(:disabled):hover{background:#154267}
 #online.lobby .openPad{margin:0;width:44px;height:44px;padding:0 0 4px;font:32px/1 Barlow;color:#bafaff;border-radius:50%;border:1px solid #88e8ff}
 #online.lobby .openPad:hover{background:#95faff;color:#030f22}
 @media(max-width:560px),(max-height:500px){

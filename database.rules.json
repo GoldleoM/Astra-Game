@@ -7,7 +7,8 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         "name": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"
+          ".read": "auth != null && root.child('friends').child($uid).child(auth.uid).exists() && root.child('friends').child(auth.uid).child($uid).exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-][A-Za-z0-9_ -]{0,10}[A-Za-z0-9_-]$/)"
         },
         "share": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-F0-9]{20}$/)"
@@ -29,7 +30,7 @@
           ".validate": "newData.val() === auth.uid"
         },
         "name": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-][A-Za-z0-9_ -]{0,10}[A-Za-z0-9_-]$/)"
         },
         "distance": {
           ".validate": "newData.val() === 4000 || newData.val() === 6000 || newData.val() === 8000 || newData.val() === 12000"
@@ -45,7 +46,7 @@
     "rooms": {
       "$code": {
         ".read": "auth != null && data.exists() && ((data.child('owner').val() === auth.uid || data.child('seats/a/uid').val() === auth.uid || data.child('seats/b/uid').val() === auth.uid || data.child('seats/c/uid').val() === auth.uid || data.child('seats/d/uid').val() === auth.uid || data.child('seats/e/uid').val() === auth.uid) || (!data.child('start').exists() && now < data.child('created').val()+600000))",
-        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid && (!data.child('start').exists() || now > data.child('start').val()+1800000)) || (!data.exists() && root.child('drivers').child(auth.uid).child('room').val() === $code && newData.child('owner').val() === auth.uid && !newData.child('seats').exists() && !newData.child('start').exists() && !newData.child('feed').exists()))",
+        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid && (!data.child('start').exists() || now > data.child('start').val()+1800000)) || ((!data.exists() || (data.child('owner').val() === auth.uid && data.child('start').exists() && newData.child('previous').val() === data.child('start').val() && newData.child('distance').val() === data.child('distance').val())) && !newData.child('ended').exists() && newData.child('created').val() === now && root.child('drivers').child(auth.uid).child('room').val() === $code && newData.child('owner').val() === auth.uid && !newData.child('seats').exists() && !newData.child('start').exists() && !newData.child('feed').exists()))",
         ".validate": "newData.hasChildren(['owner','name','distance','created'])",
         "paint": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"},
         "glow": {".validate": "newData.isString() && newData.val().matches(/^(spectrum|#[0-9a-fA-F]{6})$/)"},
@@ -53,7 +54,8 @@
           ".validate": "newData.val() === auth.uid"
         },
         "name": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"
+          ".write": "auth != null && data.parent().child('owner').val() === auth.uid && !data.parent().child('start').exists() && newData.exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-][A-Za-z0-9_ -]{0,10}[A-Za-z0-9_-]$/)"
         },
         "created": {
           ".validate": "newData.isNumber() && newData.val() === now"
@@ -61,10 +63,19 @@
         "distance": {
           ".validate": "newData.val() === 4000 || newData.val() === 6000 || newData.val() === 8000 || newData.val() === 12000"
         },
+        "previous": {
+          ".validate": "newData.isNumber() && data.parent().child('start').val() === newData.val()"
+        },
+        "ended": {
+          ".write": "auth != null && auth.uid === data.parent().child('owner').val() && data.parent().child('start').exists() && newData.val() === data.parent().child('start').val()"
+        },
         "feed": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && newData.exists() && !data.child('finish').exists() && !data.child('left').exists() && root.child('rooms').child($code).child('start').exists() && now < root.child('rooms').child($code).child('start').val()+1800000 && (root.child('rooms').child($code).child('owner').val() === $uid || root.child('rooms').child($code).child('seats/a/uid').val() === $uid || root.child('rooms').child($code).child('seats/b/uid').val() === $uid || root.child('rooms').child($code).child('seats/c/uid').val() === $uid || root.child('rooms').child($code).child('seats/d/uid').val() === $uid || root.child('rooms').child($code).child('seats/e/uid').val() === $uid)",
-            ".validate": "newData.hasChild('pose') || newData.hasChild('left')",
+            ".validate": "(newData.hasChild('pose') || newData.hasChild('left')) && ((!root.child('rooms').child($code).child('previous').exists() && !newData.child('round').exists()) || newData.child('round').val() === root.child('rooms').child($code).child('start').val())",
+            "round": {
+              ".validate": "newData.isNumber()"
+            },
             "pose": {
               ".validate": "newData.isString() && newData.val().length <= 200"
             },
@@ -94,7 +105,7 @@
               ".validate": "newData.val() === auth.uid"
             },
             "name": {
-              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-][A-Za-z0-9_ -]{0,10}[A-Za-z0-9_-]$/)"
             },
             "ready": {
               ".validate": "newData.isBoolean()"

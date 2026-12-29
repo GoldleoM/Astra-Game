@@ -70,7 +70,11 @@
 <button id="recover" type="button">Reset password</button>
 </form>
 <div id="club" hidden>
-<label id="driverRow">Driver name<input id="driverName" maxlength="12" placeholder="2–12 characters" autocomplete="nickname"></label>
+<form id="driverRow" class="pair">
+<label for="driverName">Driver name</label>
+<input id="driverName" maxlength="12" placeholder="2–12 characters" autocomplete="nickname" autocapitalize="none" spellcheck="false">
+<button id="saveName" class="primary">Save</button>
+</form>
 <div class="pair" id="onlineTabs"><button id="raceTab" aria-pressed="true">Race</button><button id="friendsTab" aria-pressed="false">Friends</button></div>
 <div id="social" hidden>
 <label>My friend ID<input id="friendId" readonly></label>

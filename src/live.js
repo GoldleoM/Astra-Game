@@ -30,14 +30,17 @@ export function ping(db,uid){
   return ()=>{stopped=true;clearInterval(timer);$('roomPing').hidden=$('ping').hidden=true}
 }
 
-export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing}){
+export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing,rejoin}){
   $('roomPing').hidden=true;$('ping').hidden=false
   const players=roster(room)
   const me=players.findIndex(p=>p.uid===uid)
   const start=room.start+4500
   const feed=id=>ref(db,'rooms/'+code+'/feed/'+id)
-  const mine=feed(uid),exit={left:true}
+  const mine=feed(uid),exit={left:true,round:room.start}
   const disconnect=onDisconnect(mine)
+  const lobby=ref(db,'rooms/'+code)
+  const ended=ref(db,'rooms/'+code+'/ended')
+  const hostExit=me===0?onDisconnect(ended):null
   let closed=false,done=false,last=0
   const listeners=[]
   const opponents=[]
@@ -47,7 +50,7 @@ export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing})
     const remote={slot,friend:true,live:true,name:p.name,color:colors[slot],gridIndex:index,
       d:0,x:-21.45+lanes[index]*3.6,y:0,yaw:0,roll:0,pitch:0,steer:0,boosting:false,frames:[]}
     opponents.push(remote)
-    const left=()=>{if(!closed&&!remote.finish){remote.finished=true;remote.left=true;refresh()}}
+    const left=()=>{if(!closed&&!remote.finish){remote.finished=true;remote.left=true;changed()}}
     listeners.push(onValue(feed(p.uid),snap=>{
       if(closed)return
       const value=snap.val()
@@ -55,7 +58,7 @@ export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing})
       if(value.left){left();return}
       if(value.finish){
         remote.d=room.distance;remote.finished=true;remote.finish=value.finish
-        refresh();return
+        changed();return
       }
       try{
         const frame=JSON.parse(value.pose)
@@ -67,14 +70,44 @@ export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing})
     },left))
   }
   disconnect.set(exit).catch(()=>{})
-  const duel={live:true,opponents,distance:room.distance,gridIndex:me,spawn:-21.45+lanes[me]*3.6,
+  // Only the host can replace the completed round. Never carry old finish
+  // packets, disconnect writes or ready votes into a new countdown.
+  let reopened=false,reopening=false
+  function changed(){
+    if(closed)return
+    refresh()
+    if(duel.waiting&&!duel.ended&&(reopened||duel.host&&opponents.every(o=>o.finished)))duel.returnToLobby()
+  }
+  function enter(){
+    if(closed||race.duel!==duel)return
+    reopened=true
+    rejoin(code,players[me].pad)
+  }
+  const duel={live:true,host:me===0,opponents,distance:room.distance,gridIndex:me,spawn:-21.45+lanes[me]*3.6,
+    async returnToLobby(force=false){
+      if(closed||reopening||duel.ended)return
+      duel.waiting=true;duel.error=''
+      if(reopened)return enter()
+      if(!duel.host||(!force&&opponents.some(o=>!o.finished))){refresh();return}
+      reopening=true
+      try{
+        const {owner,name,distance,paint,glow}=room
+        await set(lobby,{owner,name,distance,paint:paint??null,glow:glow??null,created:serverTimestamp(),previous:room.start})
+        enter()
+      }catch{
+        reopening=false;duel.waiting=false
+        duel.error='Could not reopen the room. Check your connection and retry.'
+        refresh()
+        if(!closed&&race.phase!=='finished')$('title').textContent='Restart failed'
+      }
+    },
     elapsed:()=>(now()-start)/1000,
     tick(s){
       const t=duel.elapsed()
-      if(!closed&&!done&&connected()&&(race.phase==='finished'||now()-last>=100)){
+      if(!closed&&!reopening&&!done&&connected()&&(race.phase==='finished'||now()-last>=100)){
         last=now()
         const pose=JSON.stringify([t,s.d,s.x,s.groundY+s.alt+s.heave,s.yaw,s.roll,s.bodyPitch,s.steerAngle,+s.boosting].map(v=>Math.round(v*1000)/1000))
-        const data={pose}
+        const data={pose,round:room.start}
         if(race.phase==='finished'){data.finish=race.time;done=true}
         set(mine,data).then(()=>{if(data.finish)disconnect.cancel().catch(()=>{})}).catch(()=>{})
       }
@@ -91,7 +124,23 @@ export function liveRace({db,uid,code,room,now,connected,race,refresh,stopPing})
     },
     close(){
       closed=true;listeners.forEach(off=>off());stopPing()
-      if(!done)set(mine,exit).then(()=>disconnect.cancel()).catch(()=>{})
+      if(hostExit){
+        if(reopened)hostExit.cancel().catch(()=>{})
+        else set(ended,room.start).then(()=>hostExit.cancel()).catch(()=>{})
+      }
+      if(reopened)disconnect.cancel().catch(()=>{})
+      else if(!done)set(mine,exit).then(()=>disconnect.cancel()).catch(()=>{})
     }}
+  if(hostExit)hostExit.set(room.start).catch(()=>{})
+  else{
+    const unavailable=()=>{if(!closed){duel.ended=true;duel.waiting=false;refresh()}}
+    listeners.push(onValue(ended,s=>{if(s.val()===room.start)unavailable()},unavailable))
+    listeners.push(onValue(ref(db,'rooms/'+code+'/start'),s=>{
+      if(closed||s.val()===room.start)return
+      if(s.exists())return unavailable()
+      reopened=true
+      if(duel.waiting||race.phase!=='finished')enter()
+    },unavailable))
+  }
   return duel
 }

@@ -48,7 +48,8 @@ export function startingLineup(scene,player,camera,invalidate){
       const mesh=new T.Mesh(geometry,material)
       mesh.rotation.x=-Math.PI/2;mesh.position.y=y;root.add(mesh)
     }
-    const tag=document.createElement('div'),name=document.createElement('strong'),state=document.createElement('span')
+    const tag=document.createElement('button'),name=document.createElement('strong'),state=document.createElement('span')
+    tag.dataset.pad=String(i)
     tag.className='driverTag';tag.append(name,state)
     const invite=document.createElement('button')
     invite.className='openPad';invite.textContent='+';invite.setAttribute('aria-label','Invite a driver')
