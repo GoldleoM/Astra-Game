@@ -5,6 +5,25 @@ const mod={exports:{}}
 Function('module','exports','require',data.outputFiles[0].text)(mod,mod.exports,createRequire(import.meta.url))
 const {advance,initial}=mod.exports
 const dt=1/180
+// Coasting cannot overfill a tank or erase a banked drift bonus.
+{
+  const s=initial(),keys=new Set()
+  for(let i=0;i<120;i++)advance(s,keys,dt)
+  if(s.boost!==1)throw Error('Passive overcharge')
+  s.forward=24;s.sideSpeed=9;s.speed=26
+  advance(s,keys,dt)
+  if(!(s.drifting&&s.boost>1))throw Error('Drift did not earn overcharge')
+  const bank=s.boost
+  const next=Object.assign(initial(),{boost:bank,forward:22,speed:22})
+  advance(next,keys,dt)
+  if(next.boost!==bank)throw Error('Banked nitro was lost')
+  keys.add('ShiftLeft')
+  advance(next,keys,dt)
+  if(!next.boosting||next.boost>=bank)throw Error('Overcharge could not be spent')
+  s.boost=2
+  advance(s,new Set(),dt)
+  if(s.boost!==2)throw Error('Overcharge exceeded second tank')
+}
 for(const pace of [15,40]){
  const s=initial(),keys=new Set(['KeyW'])
  s.pace=pace

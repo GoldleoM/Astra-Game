@@ -40,7 +40,7 @@ export function controls(canvas,actions){
   $('rumble').onchange=()=>{level=+$('rumble').value;stop()}
   addEventListener('blur',()=>{stop();drag=null})
   function navigate(tap){
-    const nodes=Array.from($('overlay').querySelectorAll('input,select,button')).filter(el=>el.offsetWidth)
+    const nodes=Array.from($('overlay').querySelectorAll('input,select,button')).filter(el=>el.offsetWidth&&!el.disabled)
     let index=nodes.indexOf(document.activeElement)
     if(tap(1)){actions.pause();return}
     if(tap(12)||tap(13)){

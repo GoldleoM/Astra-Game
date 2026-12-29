@@ -25,7 +25,9 @@ export function advance(s,keys,dt,pad={}){
   s.boosting=boost
   s.pedal=s.reverse?brake:boost?1:gas;s.braking=s.reverse?gas:brake
   s.throttle=s.pedal>.02;s.brake=s.braking>.045||skid
-  s.boost=clamp(s.boost+dt*(boost?-.27:.067),0,1)
+  // Passive recharge fills the first tank. Only live tire slip can bank more.
+  if(boost)s.boost=max(0,s.boost-dt*.27)
+  else if(s.boost<1)s.boost=min(1,s.boost+dt*.067)
   s.steer=damp(s.steer,steer,steer?16:22)
   const shoulder=route===3?0:clamp((abs(s.x)-3.76)/.85,0,1)
   s.grip=skid?.36:1-shoulder*.45

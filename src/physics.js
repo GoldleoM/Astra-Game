@@ -151,6 +151,8 @@ export function stepChassis(s,dt,input,acc,handbrake){
   const drift=onGround&&s.speed>8&&abs(s.slip)>.092
   if(drift){
     s.drifting=.48;s.driftMetres+=s.speed*dt
+    // Award charge during the slide, never during the HUD's grace period.
+    s.boost=min(2,s.boost+dt*min(.24,.12+.5*abs(s.slip)))
   }else if(s.drifting>0){
     s.drifting=max(0,s.drifting-dt)
     if(!s.drifting){s.driftTotal=s.driftMetres;s.driftMetres=0;s.driftTime=1.38}

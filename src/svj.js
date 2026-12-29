@@ -86,7 +86,7 @@ export async function car(scene,textures){
   })
   const gltf=await new GLTFLoader().parseAsync(model.buffer,'')
   gltf.scene.updateMatrixWorld(true)
-  const parts=[]
+  const parts=[],replayParts=[]
   gltf.scene.traverse(m=>{if(m.isMesh)parts.push(m)})
   let start=0
   for(const m of parts){
@@ -106,6 +106,7 @@ export async function car(scene,textures){
     const caliper=name.startsWith('brake')
     const finish=caliper?paint(0xff6409,.32,.29):materials[mat]??(wheel?steel:black)
     const obj=new T.Mesh(geometry,finish)
+    replayParts.push({geometry,mat,hub:wheels.indexOf(wheel),caliper})
     obj.name=name;obj.castShadow=!finish.transparent;obj.receiveShadow=true
     if(wheel){
       geometry.translate(-wheel.origin.x,-wheel.origin.y,-wheel.origin.z)
@@ -151,7 +152,7 @@ export async function car(scene,textures){
   }
   const shadow=new T.Mesh(new T.PlaneGeometry(3.65,7.52),new T.MeshBasicMaterial({transparent:true,map:radial(.36),color:0x010313,depthWrite:false}))
   shadow.rotation.x=-PI/2;root.add(shadow)
-  return {root,body,orange,plastic,glass,update(s,dt){
+  return {root,body,orange,plastic,glass,replayParts,wheels,update(s,dt){
     neon(s,dt)
     jet(s,dt)
     for(let i=0;i<4;i++){

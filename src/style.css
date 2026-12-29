@@ -41,6 +41,8 @@ button svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.8
 #gear{position:absolute;top:16%;left:44%;width:12%;height:12%;font:9cqw/1.3 Dial;background:var(--orange);border-radius:4px;transform:skewX(-8deg)}
 #tank{position:absolute;top:82%;left:27%;width:46%;background:#ffffff40;height:2.6%;transform:skew(-19deg);mask:repeating-linear-gradient(to right,#000 0 8%,transparent 8% 10%)}
 #tank i{display:block;background:var(--orange);height:100%;width:100%}
+#tank::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--reserve,0%);background:#58fbff}
+#speedo.charged em{color:#7ffbff;text-shadow:0 0 8px #23e9ff}
 #speedo em{position:absolute;top:88%;width:100%;font-style:normal;font-size:4.3cqw}
 #hints{position:absolute;bottom:calc(var(--edge) + 3px);left:50%;transform:translateX(-50%);gap:18px;white-space:nowrap;font-size:14px;text-shadow:0 2px 5px #000c;transition:opacity .5s}
 kbd{display:inline-block;padding:4px 6px;min-width:25px;text-align:center;line-height:1.1;border:1px solid #ffffff83;border-bottom-width:2px;border-radius:5px;background:#0a182872;font:13px Barlow;margin-right:4px}
@@ -118,3 +120,48 @@ select{background:#233348;padding:6px;border-radius:4px}
 @media(max-width:359px){:root{--unit:53px}#touch .steer,#touch .pedals{gap:5px}.brand svg{width:29px}nav button{width:34px;height:34px}}
 #installTip{background:#18263d;border-left:3px solid #ff681c;padding:12px}
 @media(max-width:410px){nav{gap:5px}nav button{width:34px;height:34px}}
+#ghostButton{border-color:#64e6ff88;color:#92f5ff;background:#061c30c9}
+#ghostButton:hover,#ghostButton:focus-visible,#raceStart:hover{background:#9cfaff;color:#041a25}
+#ghostButton span{display:none}
+@media(min-width:1100px) and (pointer:fine){
+  #ghostButton{display:flex;gap:8px;align-items:center;padding:0 17px;width:auto;border-radius:24px}
+  #ghostButton span{display:block;font:18px Dial;text-transform:uppercase}
+}
+@media(max-width:374px){nav{gap:3px}nav button{width:30px;height:32px}.brand svg{display:none}}
+#racePanel{background:linear-gradient(146deg,#12314aeb,#081426f7 60%);border-top:3px solid #6af6ff}
+#racePanel small{color:#8aeaff;font:12px Barlow;letter-spacing:2.2px}
+#racePanel h1{font:clamp(34px,6vh,54px)/1 Heavy;margin:10px 0 20px}
+#raceInfo{line-height:1.45;color:#d6e5f4;margin:14px 0 21px}
+#raceTimes{display:flex;gap:22px;border-block:1px solid #91e5ff44;padding:14px 0}
+#raceTimes>div{flex:1}
+#raceTimes small{font-size:10px;letter-spacing:1.5px}
+#raceTimes strong{display:block;font:clamp(24px,7.2vw,34px)/1.1 Dial;margin-top:4px}
+#raceBest,#raceOption{color:#75ecff}
+#raceStart{background:#5eefff;color:#041629;font-size:18px}
+#raceStart kbd{color:inherit;border-color:#09385470;background:none}
+#raceBack{justify-content:center}
+#raceClock{position:absolute;top:var(--edge);left:50%;transform:translateX(-50%);display:flex;align-items:center;
+  gap:18px;background:linear-gradient(100deg,#041427e8,#0c1a30d9);padding:6px 18px 10px;
+  border-radius:7px;white-space:nowrap;box-shadow:0 5px 22px #030b2366}
+#raceClock strong{font:26px/1 Dial;min-width:92px}
+#raceClock span{font:12px Barlow;letter-spacing:1.1px}
+#raceGap{color:#77efff}
+#raceBar{position:absolute;inset:auto 0 0;height:3px;background:#ffffff24}
+#raceBar i{display:block;height:100%;background:var(--orange);transform-origin:left}
+#raceBar b{position:absolute;top:-3px;width:4px;height:9px;background:#76ffff;box-shadow:0 0 10px #13f1ff}
+#countdown{position:absolute;top:29%;width:100%;text-align:center;font:clamp(68px,12vh,116px)/1 Heavy;
+  text-shadow:0 0 30px #008fe5,0 3px 9px #00122f;pointer-events:none}
+#countdown[data-go]{color:#8fffe7}
+.racing #event,.racing #hints,.racing #ghostButton{display:none}
+@media(max-width:1099px){#raceClock{gap:9px;padding:7px 12px 10px}#raceClock span{font-size:10px;letter-spacing:.6px}#raceClock strong{font-size:21px;min-width:76px}}
+@media(max-width:770px){#raceClock{top:calc(var(--edge) + 51px)}.racing #stats{top:calc(var(--edge) + 96px)}}
+@media(max-height:540px){
+  #racePanel{padding:14px 22px}
+  #racePanel h1{font-size:30px;margin:5px 0 10px}
+  #raceTimes{padding:8px 0}#raceTimes strong{font-size:24px}
+  #raceInfo{margin:8px 0;font-size:14px}#racePanel button{padding:9px 14px}
+  #countdown{top:32%;font-size:55px}
+  .onGrid #raceClock{visibility:hidden}
+}
+@media(orientation:portrait){#countdown{top:42%;font-size:clamp(52px,8vh,82px)}}
+@media(pointer:coarse){#raceStart kbd{display:none}#raceStart{justify-content:center}}

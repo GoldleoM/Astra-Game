@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "test": "node tools/camera.mjs && node tools/check.mjs && node tools/controller.mjs && node tools/handling.mjs && node tools/quality.mjs && node tools/mobile.mjs && node tools/traffic.mjs && node tools/cinema.mjs",
+    "test:ghost": "node tools/ghost.mjs",
     "web": "node web.mjs",
     "build": "node build.mjs",
     "benchmark": "node tools/benchmark.mjs"

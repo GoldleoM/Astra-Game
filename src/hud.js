@@ -2,10 +2,11 @@ import {features,switches,enabled} from './graphics'
 import {PI,sin,cos,point,heading,clamp} from './world'
 import {fork,phase} from './streets'
 import {route} from './world'
+import {clock,lengthM} from './timeTrial'
 
 export const $=id=>document.getElementById(id)
 const map=$('map').getContext('2d'),dial=$('dial').getContext('2d')
-function minimap(s){
+function minimap(s,ghost){
   const g=map
   g.clearRect(0,0,370,370);g.save();g.translate(185,185)
   g.beginPath();g.arc(0,0,181,0,2*PI);g.fillStyle='#0c1b2ca6';g.fill()
@@ -35,6 +36,11 @@ function minimap(s){
       if(t>=31&&t<101)g.lineTo(...p);else g.moveTo(...p)
     }
     g.lineWidth=7;g.strokeStyle='#fff';g.stroke()
+  }
+  if(ghost){
+    const [x,y]=loc(ghost.d,ghost.x)
+    g.beginPath();g.arc(x,y,12,0,2*PI);g.fillStyle='#00eaff';g.fill()
+    g.strokeStyle='#083047';g.lineWidth=4;g.stroke()
   }
   const rival=s.sprint?.rival
   if(rival){
@@ -79,12 +85,35 @@ function tach(s){
   }
   g.restore()
 }
-export function hud(s){
-  minimap(s);tach(s)
+function raceTiming(s,race){
+    const {time,ghost}=race
+    const count=time<0?String(Math.ceil(-time)):time<.8?'GO!':''
+    if($('countdown').textContent!==count){
+      $('countdown').textContent=count
+      $('countdown').toggleAttribute('data-go',time>=0)
+      $('raceHUD').classList.toggle('onGrid',time<0)
+    }
+    $('raceTime').textContent=clock(Math.max(0,time))
+    $('raceLeft').textContent=Math.max(0,Math.ceil(lengthM-s.d))+' M LEFT'
+    const gap=ghost?s.d-ghost.d:0
+    $('raceGap').textContent=!ghost?'SET A TIME':time<=0?'PB '+clock(race.previousBest):
+      ghost.finished?'GHOST FINISHED':Math.abs(gap)<.5?'LEVEL':Math.round(Math.abs(gap))+' M '+(gap>0?'AHEAD':'BEHIND')
+    $('raceBar').firstElementChild.style.transform='scaleX('+clamp(s.d/lengthM,0,1)+')'
+    const marker=$('raceBar').lastElementChild
+    marker.hidden=!ghost
+    if(ghost)marker.style.left=clamp(ghost.d/lengthM,0,1)*100+'%'
+}
+export function hud(s,trial){
+  minimap(s,trial?.ghost);tach(s)
+  if(trial?.active)raceTiming(s,trial)
   $('speed').textContent=String(Math.round(s.speed*3.6)).padStart(3,'0')
   $('gear').textContent=s.reverse?'R':s.gear
   $('distance').textContent=(s.d/1000).toFixed(2)+' KM'
-  $('tank').firstElementChild.style.width=s.boost*100+'%'
+  const reserve=Math.max(0,s.boost-1)
+  $('tank').firstElementChild.style.width=Math.min(1,s.boost)*100+'%'
+  $('tank').style.setProperty('--reserve',reserve*100+'%')
+  $('speedo').classList.toggle('charged',reserve>0)
+  $('speedo').lastElementChild.textContent=reserve>0?'BOOST '+Math.ceil(s.boost*100)+'%':'BOOST'
   $('hints').style.opacity=s.d>16?0:1
   const t=phase(s.d)
   const label=route===3&&t>13&&t<91?'↖  QUAY　 /　 ARCADE  ↗<small>MEDIAN CROSSING</small>':''

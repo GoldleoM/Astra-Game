@@ -17,6 +17,8 @@ import {initial,advance,slowFactor,cameraRig} from './drive'
 import {car} from './svj'
 import {engine} from './audio'
 import {hud,effects,$} from './hud'
+import {timeTrial,clock} from './timeTrial'
+import {ghostScene} from './ghost'
 
 async function main(){
   const renderer=new T.WebGLRenderer({canvas:$('game'),powerPreference:'high-performance',antialias:false})
@@ -33,7 +35,8 @@ async function main(){
   const probe=reflections(renderer,scene,player,textures)
   const cars=await traffic(scene,probe.visible)
   const cinema=idleCamera(camera,player.root,cars,post)
-  $('traffic').onchange=()=>cars.reset(+$('traffic').value)
+  const race=timeTrial(),showGhost=ghostScene(scene,player)
+  $('traffic').onchange=()=>{if(!race.active)cars.reset(+$('traffic').value)}
   const arches=prismArches(scene)
   const wake=tireWake(scene)
   const tracks=skidEffects(scene)
@@ -115,28 +118,63 @@ async function main(){
     'Idle cinema':[cinema.enabled,x=>cinema.enabled=x],'Performance HUD':[false,telemetry]})
   const prismBox=$('toggles').querySelector('[data-prism]')
   function menu(open,tune=false){
+    if(race.phase==='finished'&&!open){freeDrive();return}
     cinema.wake()
     document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
     post.reset();accumulated=0;frames=baseFrames=0;start=performance.now()
     paused=open;keys.clear();phone.stop()
     $('installTip').hidden=true
     $('overlay').hidden=!open
+    $('mainPanel').hidden=false;$('racePanel').hidden=true
+    $('raceOption').hidden=race.active;$('raceExit').hidden=!race.active
+    $('reset').firstChild.textContent=race.active?'Restart race ':'Restart drive '
+    $('pace').disabled=$('traffic').disabled=race.active
     $('title').textContent=tune?'Graphics':'Paused'
     $('options').hidden=!tune;$('controls').hidden=tune
-    if(open){audio.update(s,true,1);input.stop();$('overlay').querySelector('section').scrollTop=0}
+    if(open){audio.update(s,true,1);input.stop();$('mainPanel').scrollTop=0}
     else document.activeElement?.blur()
     last=performance.now()
   }
-  function reset(){
-    fallen.clear();input.center();input.stop();cars.reset()
+  function raceMenu(){
+    const finished=race.phase==='finished'
+    menu(true)
+    $('mainPanel').hidden=true;$('racePanel').hidden=false
+    $('racePanel').scrollTop=0
+    $('raceTitle').textContent=!finished?'Ghost Race':race.improved?'New personal best':'Race finished'
+    $('raceScore').hidden=!finished
+    $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
+    $('raceBest').textContent=race.best===null?'—':clock(race.best)
+    const diff=Math.abs(race.time-race.previousBest).toFixed(3)
+    $('raceInfo').textContent=finished?
+      (race.previousBest===null?'First time set. Race your ghost on the next run.':
+        race.improved?diff+' s faster. Your new ghost is ready.':
+        race.time===race.best?'You matched your best time.':diff+' s behind. Your best ghost is unchanged.')+
+        (race.temporary?' Storage unavailable. Ghost saved for this session only.':''):
+      (race.best===null?'Finish to record your first ghost.':'Beat your fastest run against the cyan ghost.')+
+      ' Both roads are open. No traffic or police. Hold the throttle through the countdown.'
+    $('raceStart').firstElementChild.textContent=finished?'Race again':race.best===null?'Start race':'Race best ghost'
+    $('raceBack').textContent=finished?'Return to free drive':'Back'
+    $('raceStart').focus({preventScroll:true})
+  }
+  function freeDrive(){
+    race.leave()
+    reset()
+  }
+  function reset(){restart(race.active)}
+  function restart(racing){
+    fallen.clear();input.center();input.stop();cars.reset(racing?0:+$('traffic').value)
     document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
-    Object.assign(s,initial(),{pace:s.pace,snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity})
+    Object.assign(s,initial(),{pace:racing?0:+$('pace').value,snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity,chase:cars.chase.state,sprint:cars.sprint.state})
+    if(racing){race.start(s);$('hud').hidden=false}
+    $('raceHUD').hidden=!race.active
+    $('hud').classList.toggle('racing',race.active)
     dirty=true
     menu(false)
   }
   $('assist').onchange=()=>s.assist=Number($('assist').value)
-  $('pace').onchange=()=>s.pace=+$('pace').value
+  $('pace').onchange=()=>{if(!race.active)s.pace=+$('pace').value}
   function pace(){
+    if(race.active)return
     const p=$('pace')
     p.selectedIndex=(p.selectedIndex+1)%p.options.length
     p.onchange()
@@ -149,6 +187,10 @@ async function main(){
   const cam=()=>{mode=(mode+1)%3;post.reset()}
   const input=controls($('game'),{camera:cam,pause:()=>menu(!paused),reset,start:audio.start,prism:()=>prismBox.click(),pace})
   let pad={}
+  $('raceOption').onclick=$('ghostButton').onclick=raceMenu
+  $('raceStart').onclick=()=>restart(true)
+  $('raceExit').onclick=freeDrive
+  $('raceBack').onclick=()=>menu(false)
   $('audio').onclick=toggleSound
   $('camera').onclick=cam
   $('settings').onclick=$('tune').onclick=()=>menu(true,true)
@@ -167,8 +209,9 @@ async function main(){
     if(e.repeat)return
     audio.start()
     switch(e.code){
+      case 'KeyF':if(!race.active)raceMenu();break
       case 'KeyP':case 'Escape':menu(!paused);break
-      case 'KeyG':menu(!paused||$('options').hidden,true);break
+      case 'KeyG':if($('racePanel').hidden)menu(!paused||$('options').hidden,true);break
       case 'KeyC':cam();break
       case 'KeyV':input.center();break
       case 'KeyT':prismBox.click();break
@@ -178,32 +221,35 @@ async function main(){
         $('framegen').onchange();break
       case 'KeyM':toggleSound();break
       case 'KeyR':reset();break
-      case 'KeyH':$('hud').hidden=!$('hud').hidden;break
+      case 'KeyH':if(!race.active)$('hud').hidden=!$('hud').hidden;break
       case 'F3':telemetry(!stats);break
       default:if(!paused)keys.add(e.code)
     }
   })
   addEventListener('keyup',e=>keys.delete(e.code))
-  addEventListener('blur',()=>{keys.clear();if(s.speed>0&&!paused)menu(true)})
+  addEventListener('blur',()=>{keys.clear();if((s.speed>0||race.active)&&!paused)menu(true)})
   const display=$('stats')
   function draw(realDt,replay=false){
     const slow=slowFactor(s),dt=realDt*slow
     const n=Math.max(1,Math.ceil(dt*180))
     for(let i=0;i<n;i++){
-      advance(s,keys,dt/n,pad)
-      cars.step(s,dt/n)
+      const step=race.ready(dt/n)
+      if(!step)continue
+      advance(s,keys,step,pad)
+      if(race.active)race.step(s,step)
+      else cars.step(s,step)
     }
     const clap=rain.step(dt,weather)
     const now=performance.now()
-    cinema.step(s,now,paused||keys.size||pad.busy)
-    if(!cinema.active)hud(s)
+    cinema.step(s,now,race.active||paused||keys.size||pad.busy)
+    if(!cinema.active)hud(s,race)
     audio.update(s,paused||mute,slow,weather*.5,clap)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
     post.boost.value=boostKick
     accumulated+=dt
-    if(replay&&post.pending){if(post.present())generated++;return}
+    if(replay&&post.pending&&race.phase!=='finished'){if(post.present())generated++;return}
     const visualDt=accumulated
     accumulated=0
     if(dirty)post.reset()
@@ -213,12 +259,13 @@ async function main(){
     time+=visualDt
     surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
     arches(s.d,trippy,time,surge)
-    const tag=route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
+    const tag=race.active?'GHOST RACE':route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
     cinema.place(s,now)
     cars.show(s)
+    showGhost(race,s,camera)
     post.motion(s,visualDt)
     wake(s,player.root,visualDt,route===3,rh)
     tracks.update(s,camera,visualDt)
@@ -229,6 +276,7 @@ async function main(){
     post.render(s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
     if(post.pending)generated++
+    if(race.phase==='finished'&&!paused)raceMenu()
   }
   function loop(now){
     const elapsed=Math.min(.09,Math.max(0,(now-last)*.001))
@@ -254,7 +302,7 @@ async function main(){
   cinema.wake()
   $('loading').hidden=true
   if(location.search.includes('test')){
-    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,cinema,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
+    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,cinema,race,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
   }
   start=last=performance.now()
   requestAnimationFrame(loop)
