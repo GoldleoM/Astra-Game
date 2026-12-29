@@ -1,0 +1,132 @@
+import {clamp,abs,max,min,sin} from './world'
+const unit=x=>clamp(x,0,1)
+const axis=(v=0,dead=.12)=>Math.sign(v)*unit((abs(v)-dead)/(1-dead))
+const $=id=>document.getElementById(id)
+
+export function controls(canvas,actions){
+  const view={yaw:0,pitch:0,zoom:0,rear:false}
+  let drag=null,hold=0,last=0,pad=null,previous=[],actuator=null,trigger=false,failed=false
+  let next=0,running=false,level=1,shift=0,gear=1,rough=0
+  const center=()=>{view.yaw=view.pitch=view.zoom=hold=0;drag=null}
+  function look(dx,dy){
+    view.yaw=Math.atan2(sin(view.yaw+dx),Math.cos(view.yaw+dx))
+    view.pitch=clamp(view.pitch+dy,-.24,1.02)
+    hold=1.05
+  }
+  canvas.onpointerdown=e=>{
+    if(drag!==null)return
+    canvas.setPointerCapture(e.pointerId);drag=e.pointerId
+    canvas.style.cursor='grabbing'
+  }
+  canvas.onpointermove=e=>{
+    if(drag===e.pointerId)look(-e.movementX*.005,e.movementY*.0045)
+  }
+  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{
+    if(drag===e.pointerId){drag=null;canvas.style.cursor='grab';hold=1.05}
+  }
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.ondblclick=center
+  canvas.onwheel=e=>{view.zoom=clamp(view.zoom+e.deltaY*.003,-1.6,4)}
+  const hint=$('hints').innerHTML
+  const report=()=>{
+    $('padInfo').textContent=pad?'Controller connected  /  '+(!actuator||failed?'Rumble unavailable':trigger?'Grip + trigger rumble':'Dual rumble'):'Press a button on your controller to connect'
+    $('hints').innerHTML=pad?'<span><kbd>RT</kbd> Gas</span><span><kbd>LT</kbd> Brake</span><span><kbd>A</kbd> Drift</span><span><kbd>B</kbd> Boost</span>':hint
+  }
+  function stop(){
+    if(running)actuator?.reset?.()?.catch?.(()=>{})
+    running=false;next=shift=rough=0
+  }
+  $('rumble').onchange=()=>{level=+$('rumble').value;stop()}
+  addEventListener('blur',()=>{stop();drag=null})
+  function navigate(tap){
+    const nodes=Array.from($('overlay').querySelectorAll('input,select,button')).filter(el=>el.offsetWidth)
+    let index=nodes.indexOf(document.activeElement)
+    if(tap(1)){actions.pause();return}
+    if(tap(12)||tap(13)){
+      index=index<0?0:(index+(tap(13)?1:-1)+nodes.length)%nodes.length
+      nodes[index].focus()
+    }
+    const el=nodes[index]||nodes[0]
+    if(!el)return
+    if(el.tagName==='SELECT'){
+      if(tap(14)||tap(15)||tap(0)){
+        el.selectedIndex=(el.selectedIndex+(tap(14)?-1:1)+el.options.length)%el.options.length
+        el.dispatchEvent(new Event('change'));el.focus()
+      }
+    }else if(tap(0))el.click()
+  }
+  function poll(dt,paused){
+    let p
+    try{
+      const pads=Array.from(navigator.getGamepads?.()||[]).filter(g=>g?.connected&&g.axes.length>=4&&g.buttons.length>=12)
+      p=pads.find(g=>g.buttons.some(b=>b.pressed))||pads.find(g=>g.index===pad?.index)||pads[0]
+    }catch{}
+    if(p?.index!==pad?.index||p?.id!==pad?.id){
+      stop();pad=p
+      actuator=p?.vibrationActuator?.playEffect?p.vibrationActuator:null
+      trigger=!!actuator?.effects?.includes('trigger-rumble')
+      previous=[];failed=false;report()
+    }
+    const active=p&&document.hasFocus()
+    const buttons=active?p.buttons.map(b=>b.pressed):[]
+    const tap=i=>buttons[i]&&!previous[i]
+    if(active&&buttons.some((b,i)=>b&&!previous[i]))actions.start()
+    if(tap(9))actions.pause()
+    else if(paused)navigate(tap)
+    else if(active){
+      if(tap(3))actions.camera()
+      if(tap(2))actions.reset()
+      if(tap(11))center()
+      if(tap(4))actions.prism()
+      const x=axis(p.axes[2],.15),y=axis(p.axes[3],.15)
+      if(x||y)look(x*3.45*dt,y*1.86*dt)
+    }
+    previous=buttons
+    if(!paused&&drag===null){
+      hold-=dt
+      if(hold<0){
+        view.yaw*=Math.exp(-5.8*dt)
+        view.pitch*=Math.exp(-5.8*dt)
+      }
+    }
+    view.rear=!!buttons[5]
+    if(!active)return {}
+    const x=axis(p.axes[0])
+    return {steer:x*(.45+.55*abs(x)),gas:axis(p.buttons[7].value,.035),brake:axis(p.buttons[6].value,.035),skid:buttons[0],boost:buttons[1]}
+  }
+  function feedback(s,now){
+    if(!level||!actuator||failed||!document.hasFocus())return stop()
+    if(s.gear!==gear){shift=now+92;gear=s.gear}
+    const moving=unit(s.speed/6),ground=s.air?0:moving
+    const stroke=max(...s.wheels.map(w=>abs(w.rate)))
+    rough=max(rough,unit((stroke-.26)*.75)*ground)
+    if(now<next)return
+    const rpm=s.rpm,spin=unit(max(...s.wheels.map(w=>w.slip))-.1)*ground
+    const slide=unit(abs(s.slip)*4.2)*ground
+    const impact=s.impact||0
+    const shiftKick=unit((shift-now)/92)*moving
+    const engine=(.13+.21*rpm+.23*s.pedal)*(.79+.21*sin(now*(.021+.015*rpm)))*moving
+    const brakes=unit(s.braking*1.25-.23)*ground*(sin(now*.076)>0?1:.24)
+    const curb=(s.curbPulse||0)*ground
+    const pull=unit(s.ax/10)*moving
+    const strong=unit(.12*moving+.13*engine+impact+curb*.88+rough*.39+shiftKick*1.2+.48*pull+.47*slide+(s.boosting?.46:0))
+    const weak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+impact*.57+curb*.55)
+    const left=unit(brakes*1.25+curb*.64+impact*.59+slide*.32)
+    const right=unit(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0))
+    if(max(strong,weak)<.015)return stop()
+    next=now+32;last=now
+    const type=trigger?'trigger-rumble':'dual-rumble'
+    const fallback=()=>{
+      if(last!==now)return
+      if(trigger)trigger=false
+      else failed=true
+      report()
+    }
+    try{
+      running=true
+      actuator.playEffect(type,{duration:82,startDelay:0,strongMagnitude:strong*level,weakMagnitude:weak*level,leftTrigger:left*level,rightTrigger:right*level})?.catch(fallback)
+    }catch{fallback()}
+    rough=0
+  }
+  return {view,poll,feedback,stop,center}
+}

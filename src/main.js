@@ -1,0 +1,219 @@
+import * as T from 'three'
+import {lighting,loadTextures,lights,film,lensFlare} from './graphics'
+import {reflections} from './reflections'
+import {world,setRoute,route} from './world'
+import {metropolis} from './city'
+import {traffic} from './traffic'
+import {prismArches} from './prism'
+import {tireWake} from './wake'
+import {roadGrit} from './grit'
+import {controls} from './controller'
+import {fallen} from './streets'
+import {initial,advance,slowFactor,cameraRig} from './drive'
+import {car} from './svj'
+import {snowfall} from './snow'
+import {engine} from './audio'
+import {banks} from './banks'
+import {hud,effects,$} from './hud'
+
+async function main(){
+  const renderer=new T.WebGLRenderer({canvas:$('game'),powerPreference:'high-performance',antialias:false})
+  renderer.info.autoReset=false
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFSoftShadowMap
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.075,900)
+  camera.layers.enable(2)
+  const textures=await loadTextures()
+  const sun=lighting(scene,renderer),landscape=world(scene,textures),player=await car(scene),particles=snowfall(scene)
+  const post=film(renderer,scene,camera),placeCamera=cameraRig(camera,player.root,lights)
+  const s=initial(),keys=new Set(),audio=engine()
+  $('volume').onchange=()=>audio.volume=Number($('volume').value)
+  const powder=banks(scene,renderer)
+  const city=await metropolis(scene,textures)
+  const cars=traffic(scene)
+  $('traffic').onchange=()=>cars.reset(+$('traffic').value)
+  const arches=prismArches(scene)
+  const wake=tireWake(scene)
+  const gravel=roadGrit(scene)
+  let prism=!matchMedia('(prefers-reduced-motion: reduce)').matches,time=0,surge=0
+  s.granular=true
+  const probe=reflections(renderer,scene,player,textures)
+  let paused=false,mute=false,mode=0,quality=matchMedia('(pointer:coarse)').matches?2:0,scale=1
+  const gl=renderer.getContext()
+  const adapter=gl.getExtension('WEBGL_debug_renderer_info')
+  const gpu=adapter?gl.getParameter(adapter.UNMASKED_RENDERER_WEBGL):'WebGL 2'
+  if(/RTX 5090/i.test(gpu))quality=3
+  let gen=1,baseFrames=0,baseFps=0,generated=0,accumulated=0,rw=0,rh=0
+  let boostKick=0,boostWasOn=false
+  let start=performance.now(),last=start,frames=0,fps=0,stats=false,dirty=true
+  function size(){
+    const pixelRatio=Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(innerWidth*innerHeight)))
+    renderer.setPixelRatio(pixelRatio)
+    renderer.setSize(innerWidth,innerHeight,false)
+    camera.aspect=innerWidth/innerHeight
+    rw=Math.max(4,Math.round(gl.drawingBufferWidth*scale))
+    rh=Math.max(4,Math.round(gl.drawingBufferHeight*scale))
+    post.resize(rw,rh,quality===3?4:quality===0?2:0,gen,scale<1)
+    frames=baseFrames=0;start=performance.now();accumulated=0
+    dirty=true
+  }
+  function preset(){
+    quality=$('quality').selectedIndex
+    $('upscale').selectedIndex=quality===3?1:0
+    scale=+$('upscale').value
+    gen=quality===3?4:1
+    $('framegen').value=String(gen)
+    size()
+  }
+  addEventListener('resize',size)
+  $('quality').selectedIndex=quality
+  $('quality').onchange=preset
+  $('upscale').onchange=()=>{scale=+$('upscale').value;size()}
+  $('framegen').onchange=()=>{gen=+$('framegen').value;size()}
+  preset()
+  const trace=particles.uniforms.trace
+  function telemetry(on){
+    stats=on;$('stats').hidden=!on
+    $('toggles').lastElementChild.lastElementChild.checked=on
+  }
+  effects({'Prism city (T)':[prism,x=>{prism=x;dirty=true}],'Snowfall':[true,x=>s.snow=x],'Snow shadow rays':[true,x=>trace.value=x],'Lens flare':[true,x=>lensFlare.value=+x],'Snowbank grains':[true,x=>s.granular=x],'Performance HUD':[false,telemetry]})
+  const prismBox=$('toggles').querySelector('[data-prism]')
+  function menu(open,tune=false){
+    document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
+    post.reset();accumulated=0;frames=baseFrames=0;start=performance.now()
+    paused=open;keys.clear()
+    $('overlay').hidden=!open
+    $('title').textContent=tune?'Graphics':'Paused'
+    $('options').hidden=!tune;$('controls').hidden=tune
+    if(open){audio.update(s,true,1);input.stop();$('overlay').querySelector('section').scrollTop=0}
+    else document.activeElement?.blur()
+    last=performance.now()
+  }
+  function reset(){
+    setRoute($('route').selectedIndex);fallen.clear();input.center();input.stop();cars.reset()
+    document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
+    document.querySelector('.place b').textContent=$('route').value
+    Object.assign(s,initial(),{snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity})
+    dirty=true
+    menu(false)
+  }
+  $('route').onchange=()=>{
+    $('reset').firstChild.textContent='Start '+$('route').value+' '
+  }
+  $('assist').onchange=()=>s.assist=Number($('assist').value)
+  $('sensitivity').onchange=()=>s.sensitivity=Number($('sensitivity').value)
+  function toggleSound(){
+    mute=!mute
+    $('waves').setAttribute('d',mute?'M16 9l5 6m0-6-5 6':'M16 8q4 4 0 8M19 5q7 7 0 14')
+  }
+  const cam=()=>{mode=(mode+1)%3;post.reset()}
+  const input=controls($('game'),{camera:cam,pause:()=>menu(!paused),reset,start:audio.start,prism:()=>prismBox.click()})
+  let pad={}
+  $('audio').onclick=toggleSound
+  $('camera').onclick=cam
+  $('settings').onclick=$('tune').onclick=()=>menu(true,true)
+  $('pause').onclick=()=>menu(true)
+  $('reset').onclick=reset;$('resume').onclick=()=>menu(false)
+  addEventListener('pointerdown',()=>audio.start())
+  document.querySelectorAll('[data-key]').forEach(b=>{
+    const up=()=>{keys.delete(b.dataset.key);b.classList.remove('active')}
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);b.classList.add('active')}
+    b.oncontextmenu=e=>e.preventDefault()
+    b.onlostpointercapture=b.onpointercancel=b.onpointerup=up
+  })
+  addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return
+    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','F3'].includes(e.code))e.preventDefault()
+    if(e.repeat)return
+    audio.start()
+    switch(e.code){
+      case 'KeyP':case 'Escape':menu(!paused);break
+      case 'KeyG':menu(!paused||$('options').hidden,true);break
+      case 'KeyC':cam();break
+      case 'KeyV':input.center();break
+      case 'KeyT':prismBox.click();break
+      case 'KeyJ':
+        $('framegen').value=String(gen===1?(quality===3?4:2):1)
+        $('framegen').onchange();break
+      case 'KeyM':toggleSound();break
+      case 'KeyR':reset();break
+      case 'KeyH':$('hud').hidden=!$('hud').hidden;break
+      case 'F3':telemetry(!stats);break
+      default:if(!paused)keys.add(e.code)
+    }
+  })
+  addEventListener('keyup',e=>keys.delete(e.code))
+  addEventListener('blur',()=>{keys.clear();if(s.speed>0&&!paused)menu(true)})
+  const display=$('stats')
+  function draw(realDt,replay=false){
+    const slow=slowFactor(s),dt=realDt*slow
+    const n=Math.max(1,Math.ceil(dt*180))
+    for(let i=0;i<n;i++){
+      advance(s,keys,dt/n,pad)
+      cars.step(s,dt/n)
+    }
+    hud(s);audio.update(s,paused||mute,slow)
+    if(s.boosting&&!boostWasOn)boostKick=1
+    boostWasOn=s.boosting
+    boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
+    post.boost.value=boostKick
+    accumulated+=dt
+    if(replay){if(post.present())generated++;return}
+    const visualDt=accumulated
+    accumulated=0
+    if(dirty)post.reset()
+    renderer.info.reset()
+    landscape(s.d,particles);city(s.d,route===3,visualDt,quality,rw)
+    const trippy=prism&&route===3
+    time+=visualDt
+    surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
+    arches(s.d,trippy,time,surge)
+    const tag=route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
+    const brand=document.querySelector('.brand small')
+    if(brand.textContent!==tag)brand.textContent=tag
+    placeCamera(s,mode,visualDt/slow,input.view);player.update(s,visualDt)
+    cars.show(s)
+    post.motion(s,visualDt)
+    wake(s,player.root,visualDt,route===3,rh)
+    gravel(s,player.root,visualDt,quality)
+    sun(player.root.position.x,quality,route===3,s.d,time)
+    probe(s.speed>0||dirty||trippy,quality)
+    if(route===3)camera.layers.disable(2)
+    else{
+      camera.layers.enable(2)
+      particles.update(s,player.root,visualDt,rh)
+      powder(s,visualDt,rh,quality)
+    }
+    post.render(s.speed,trippy,time,surge,s.d,player.root)
+    baseFrames++
+    if(post.pending)generated++
+  }
+  function loop(now){
+    const elapsed=Math.min(.09,Math.max(0,(now-last)*.001))
+    last=now
+    pad=input.poll(elapsed,paused)
+    if(!paused||dirty){
+      draw(paused?0:elapsed,gen>1&&post.pending&&!dirty)
+      if(!paused)input.feedback(s,now)
+      dirty=false
+      frames++
+      if(now-start>650){
+        baseFps=Math.round(1000*baseFrames/(now-start));baseFrames=0
+        fps=Math.round(1000*frames/(now-start));frames=0;start=now
+        display.textContent=[gen>1?fps+' display / '+baseFps+' render FPS  ·  '+gen+'×':fps+' FPS   '+(1000/Math.max(fps,1)).toFixed(1)+' ms',(scale<1?rw+'×'+rh+' → ':'')+gl.drawingBufferWidth+'×'+gl.drawingBufferHeight+'   '+$('quality').value,
+          renderer.info.render.calls+' calls   '+(renderer.info.render.triangles/1000).toFixed()+'k tris',
+          renderer.info.memory.textures+' textures   '+renderer.info.memory.geometries+' meshes',
+          performance.memory?'JS heap  '+Math.round(performance.memory.usedJSHeapSize/1048576)+' MB':''].join('\n')
+      }
+    }else start=now
+    requestAnimationFrame(loop)
+  }
+  draw(0)
+  $('loading').hidden=true
+  if(location.search.includes('test')){
+    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,particles,gpu,menu,audio,cars,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
+  }
+  start=last=performance.now()
+  requestAnimationFrame(loop)
+}
+main().catch(e=>{$('loading').textContent='Unable to start • '+e.message;console.error(e)})

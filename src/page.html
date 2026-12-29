@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Astra • Endless Drive</title>
+<style>/*STYLE*/</style></head>
+<body>
+<canvas id="game" aria-label="Astra endless snow rally"></canvas>
+<div id="hud">
+<header>
+<div class="brand"><svg viewBox="0 0 64 42"><path d="M0 40 33 2h13L14 40zM20 40 48 7l15 33H30l8-10h10l-4-8-15 18z"/></svg><div><b>ASTRA</b><small>NIGHT RUN</small></div></div>
+<nav>
+<button id="audio" title="Sound • M" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+<button id="camera" title="Change camera • C" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M2 7h5l1.8-3h6.4L17 7h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="settings" title="Graphics • G" aria-label="Graphics settings"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
+<button id="pause" title="Pause • Esc" aria-label="Pause"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
+</nav>
+</header>
+<pre id="stats" hidden></pre>
+<div id="event"></div>
+<div id="location"><canvas id="map" width="370" height="370"></canvas><div class="place"><b>Neon Harbor</b><span id="distance">0.00 KM</span></div></div>
+<div id="hints"><span><kbd>W</kbd> Accelerate</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>Shift</kbd> Boost</span></div>
+<div id="speedo"><canvas id="dial" width="520" height="520"></canvas><div id="gear">1</div><strong id="speed">000</strong><small>KM/H</small><div id="tank"><i></i></div><em>BOOST</em></div>
+<div id="touch">
+<div class="steer"><button data-key="KeyA" aria-label="Steer left">❮</button><button data-key="KeyD" aria-label="Steer right">❯</button></div>
+<div class="pedals">
+<button data-key="Space" aria-label="Handbrake">Drift</button>
+<button data-key="ShiftLeft" aria-label="Nitro boost">Nitro</button>
+<button data-key="KeyS" aria-label="Brake and reverse">Brake</button>
+<button data-key="KeyW" aria-label="Accelerate">Gas</button></div></div>
+</div>
+<div id="overlay" hidden>
+<section>
+<small>ASTRA &nbsp; / &nbsp; ENDLESS DRIVE</small>
+<h1 id="title">Paused</h1>
+<div id="options" hidden>
+<label>Render quality <select id="quality"><option>Ultra</option><option>High</option><option>Performance</option><option>Extreme</option></select></label>
+<label>Upscaling <select id="upscale"><option value="1">Off</option><option value="0.666667">Quality</option><option value="0.58">Balanced</option><option value="0.5">Performance</option></select></label>
+<label>Frame generation <select id="framegen"><option value="1">Off</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<div id="toggles"></div>
+</div>
+<div id="controls">
+<label>City traffic <select id="traffic"><option value="0">Off</option><option value="18">Light</option><option value="38" selected>Normal</option><option value="70">Heavy</option></select></label>
+<label>Steering response <select id="sensitivity"><option value="0.72">Gentle</option><option value="1" selected>Sport</option><option value="1.36">Quick</option></select></label>
+<label>Steering assist <select id="assist"><option value="0">Off</option><option value="0.15" selected>Low</option><option value="0.5">Medium</option><option value="1">High</option></select></label>
+<label>Route <select id="route"><option>Frostline Pass</option><option>Glacier Lake</option><option>Switchback Ridge</option><option selected>Neon Harbor</option></select></label>
+<label>Game volume <select id="volume"><option value="0">Off</option><option value=".35">35%</option><option value=".7">70%</option><option value="1" selected>100%</option></select></label>
+<label>Controller rumble <select id="rumble"><option value="0">Off</option><option value=".4">Light</option><option value=".8">Detailed</option><option value="1" selected>Full</option></select></label>
+<small>Hold brake at a stop for reverse</small>
+<p id="padInfo">Press a button on your controller to connect</p>
+<div id="bindings"></div>
+<details><summary>Xbox controls</summary><p>Steer with the left stick. Use RT for throttle, LT to brake, A to drift and B to boost. Y changes the camera, X restarts and LB toggles Prism. Look around with the right stick, press it to center or hold RB for a rear view. Menu pauses. Use the D-pad to navigate and A to select.</p></details>
+<button id="tune">Graphics settings <kbd>G</kbd></button>
+<button id="reset">Restart drive <kbd>R</kbd></button>
+</div>
+<button id="resume">Resume drive <span>➜</span></button>
+<details><summary>Sound and material credits</summary><p>Engine layers from <a target="_blank" rel="noopener" href="https://muted.io/performance-cars/">Performance Cars</a> by muted.io and ignition by looneybits, CC0. <a target="_blank" rel="noopener" href="https://opengameart.org/content/car-tire-squeal-skid-loop">Car Tire Squeal Skid Loop</a> by qubodup, <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, mixed and pitch-shifted. Poly Haven supplied the Winter Evening HDRI and the snow, rock and bark maps, CC0.</p></details>
+<details><summary>Vehicle credits</summary><p>“Lamborghini Aventador SVJ SDC ( FREE )” by <a href="https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2" target="_blank" rel="noopener">SDC PERFORMANCE</a> via <a href="https://huggingface.co/datasets/allenai/objaverse" target="_blank" rel="noopener">Objaverse</a>. Adapted with new materials, lighting and a wheel rig under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p></details>
+<details><summary>Traffic credits</summary><p><a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/2019-honda-accord-aad70ad7eae3467e99c71ef0c7150138">2019 Honda Accord</a> by David_Holiday, <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/tesla-model-s-05fc567cc4e644d5bd3098cb521ab609">Tesla Model S</a> by Sengchor and <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/mercedes-benz-g-class-w263-1a2a52b16cad4e618af347461817895c">Mercedes Benz G-class W263</a> by Lexyc16 via Objaverse. Meshes rescaled and simplified with custom materials under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></details>
+</section>
+</div>
+<div id="loading">ASTRA <small>Preparing Neon Harbor…</small></div>
+<script>/*SCRIPT*/</script>
+</body></html>

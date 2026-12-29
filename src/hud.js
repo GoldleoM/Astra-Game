@@ -1,0 +1,94 @@
+import {features,switches,enabled} from './graphics'
+import {PI,sin,cos,point,heading,clamp} from './world'
+import {fork,phase} from './streets'
+import {route} from './world'
+
+export const $=id=>document.getElementById(id)
+const map=$('map').getContext('2d'),dial=$('dial').getContext('2d')
+function minimap(s){
+  const g=map
+  g.clearRect(0,0,370,370);g.save();g.translate(185,185)
+  g.beginPath();g.arc(0,0,181,0,2*PI);g.fillStyle='#0c1b2ca6';g.fill()
+  g.strokeStyle='#ffffffaa';g.lineWidth=3;g.stroke();g.clip()
+  g.strokeStyle='#ffffff20';g.lineWidth=1
+  for(let i=-4;i<=4;i++){
+    g.beginPath();g.moveTo(i*50,-185);g.lineTo(i*50,185);g.moveTo(-185,i*50);g.lineTo(185,i*50);g.stroke()
+  }
+  const a=heading(s.d),origin=point(s.d,s.x)
+  const loc=(d,x=0)=>{
+    const v=point(d,x).sub(origin)
+    return [(v.x*cos(a)+v.z*sin(a))*1.55,(v.z*cos(a)-v.x*sin(a))*1.55+51]
+  }
+  const road=(from,width,color,side=1)=>{
+    g.beginPath()
+    for(let i=from;i<=190;i+=3)g.lineTo(...loc(s.d+i,route===3?side*fork(s.d+i):0))
+    g.strokeStyle=color;g.lineWidth=width;g.stroke()
+  }
+  const sides=route===3?[-1,1]:[0]
+  for(const side of sides)road(-100,route===3?38:23,'#0d1724',side)
+  for(const side of sides)road(-100,route===3?34:16,'#b4becb',side)
+  for(const side of sides)road(0,route===3?31:15,'#fff',side)
+  if(route===3){
+    g.beginPath()
+    for(let j=-100;j<=190;j+=2){
+      const t=phase(s.d+j),p=loc(s.d+j)
+      if(t>=31&&t<101)g.lineTo(...p);else g.moveTo(...p)
+    }
+    g.lineWidth=7;g.strokeStyle='#fff';g.stroke()
+  }
+  g.save();g.translate(0,51);g.rotate(s.yaw-a)
+  g.beginPath();g.moveTo(0,-31);g.lineTo(21,21);g.lineTo(0,12);g.lineTo(-21,21);g.closePath()
+  g.lineWidth=5;g.strokeStyle='white';g.shadowColor='#041022';g.shadowBlur=7
+  g.stroke();g.fillStyle='#ff621d';g.fill();g.restore()
+  g.rotate(-a);g.beginPath();g.arc(0,-149,22,0,2*PI);g.fillStyle='#1b2635';g.fill()
+  g.fillStyle='white';g.font='bold 25px Arial';g.textAlign='center';g.fillText('N',0,-140)
+  g.restore()
+}
+function tach(s){
+  const g=dial
+  g.clearRect(0,0,520,520);g.save();g.translate(260,260)
+  const base=PI*.79,span=PI*1.42
+  const bg=g.createRadialGradient(0,0,42,0,0,251)
+  bg.addColorStop(0,'#0c19245c');bg.addColorStop(.7,'#10192478');bg.addColorStop(1,'#10192400')
+  g.fillStyle=bg;g.fillRect(-260,-260,520,520)
+  for(let i=0;i<=64;i++){
+    const a=base+span*i/64
+    g.strokeStyle=i>=54?'#ff6021':i%8?'#ffffffbb':'white'
+    g.lineWidth=i%8?2.5:5
+    g.beginPath();g.moveTo(217*cos(a),217*sin(a))
+    const r=i%8?206:193
+    g.lineTo(r*cos(a),r*sin(a));g.stroke()
+  }
+  for(const [end,width,color] of [[1,10,'#ffffff58'],[s.rpm,11,'#ff681c']]){
+    g.beginPath();g.arc(0,0,232,base,base+span*end)
+    g.lineWidth=width;g.strokeStyle=color;g.stroke()
+  }
+  g.restore()
+}
+export function hud(s){
+  minimap(s);tach(s)
+  $('speed').textContent=String(Math.round(s.speed*3.6)).padStart(3,'0')
+  $('gear').textContent=s.reverse?'R':s.gear
+  $('distance').textContent=(s.d/1000).toFixed(2)+' KM'
+  $('tank').firstElementChild.style.width=s.boost*100+'%'
+  $('hints').style.opacity=s.d>16?0:1
+  const t=phase(s.d)
+  const label=route===3&&t>13&&t<91?'↖  QUAY　 /　 ARCADE  ↗<small>MEDIAN CROSSING</small>':''
+  const drift=s.drifting?'DRIFT<small>'+s.driftMetres.toFixed(1)+' M</small>':s.driftTime&&s.driftTotal>4?'DRIFT  '+s.driftTotal.toFixed(1)+' M':''
+  const message=drift||label
+  if($('event').innerHTML!==message)$('event').innerHTML=message
+}
+export function effects(options){
+  const labels=[...features,...Object.keys(options)]
+  labels.forEach((name,i)=>{
+    const label=document.createElement('label'),input=document.createElement('input')
+    if(name==='Prism city (T)')input.dataset.prism=''
+    input.type='checkbox';input.checked=i<features.length?enabled(i):options[name][0]
+    input.onchange=()=>{if(i<features.length)switches[i].value=+input.checked;else options[name][1](input.checked)}
+    label.append(name,input);$('toggles').append(label)
+  })
+  for(const [action,key] of Object.entries({'Accelerate / brake':'W / S','Steer':'A / D','Handbrake':'Space','Boost':'Shift','Camera':'C','Sound':'M','Performance':'F3','Hide HUD':'H','Free look':'Drag / RS','Zoom':'Scroll','Recenter':'V','Prism city':'T','Graphics':'G','Frame gen':'J'})){
+    const row=document.createElement('div')
+    row.innerHTML=action+'<kbd>'+key+'</kbd>';$('bindings').append(row)
+  }
+}
