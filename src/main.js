@@ -53,6 +53,12 @@ async function main(){
   let start=performance.now(),last=start,frames=0,fps=0,stats=false,dirty=true
   let surface=''
   function size(){
+    // WebKit sometimes keeps the previous 100dvh after the browser chrome
+    // retracts. Use the same visible height for rendering and hit targets.
+    const viewport=window.visualViewport
+    if(phone.touch&&viewport&&viewport.height>1&&Math.abs(viewport.scale-1)<.01){
+      document.documentElement.style.setProperty('--play-height',viewport.height+'px')
+    }
     const {width,height}=$('game').getBoundingClientRect()
     if(width<2||height<2)return
     const key=[width,height,devicePixelRatio,quality,scale,gen].join('/')
