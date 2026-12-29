@@ -34,7 +34,7 @@ try{
    Object.assign(cars.fleet[0],{d:4,dir:1,lane:2,goal:2,speed:10,contact:0})
    s.forward=36
    cars.step(s,.005)
-   return s.hit>0&&s.forward<36
+   return s.hit>0&&s.forward<36&&s.crashPulse>0&&cars.fleet[0].speed>10
  })
  assert.ok(hit)
  assert.deepEqual(errors,[])

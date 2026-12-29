@@ -1,48 +1,29 @@
 import * as T from 'three'
 import {interpolator} from './interpolate'
 import {upscaler} from './upscale'
-import {Reflector} from 'three/addons/objects/Reflector.js'
-import vista from '../assets/vista.png'
 import night from '../assets/night.png'
-import track from '../assets/track.webp'
 import ice from '../assets/ice.webp'
 import grit from '../assets/grit.webp'
-import branchTexture from '../assets/bough.png'
-import snowDiffuse from '../assets/snow_02_Diffuse_4k.jpg'
-import snowNormal from '../assets/snow_02_nor_gl_4k.jpg'
-import snowRoughness from '../assets/snow_02_Rough_4k.jpg'
-import rockDiffuse from '../assets/rock_face_03_Diffuse_2k.jpg'
-import rockNormal from '../assets/rock_face_03_nor_gl_2k.jpg'
-import barkDiffuse from '../assets/bark_willow_02_Diffuse_2k.jpg'
-import hdrData from '../assets/winter.hdr'
-import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 
-export const features=['Snow noise','Tire normal maps','Ice roughness','Ambient occlusion','HDR sky','Soft shadows','Lake reflections','Snow scattering','Snow spray','Headlight beams','Motion blur','Color grade']
+export const features=['','','','Ambient occlusion','Environment lighting','Soft shadows','Street reflections','','','Headlight beams','Motion blur','Color grade']
 export const switches=features.map(()=>({value:1}))
 export const fx=Object.fromEntries(switches.map((x,i)=>['f'+i,x]))
 const defs=features.map((_,i)=>'uniform float f'+i+';').join('\n')
 export const sunDir=new T.Vector3(-.303,.211,-1).normalize()
 export const lensFlare={value:1}
 export const lights={value:new T.Vector4()}
-export const skyTex={value:null}
 const citySky={value:null},dark={value:0},cloudTime={value:0},cloudMap={value:null}
 Object.assign(fx,{dark,citySky,cloudTime,cloudMap})
 export const enabled=n=>switches[n].value===1
 
 export async function loadTextures(){
   const loader=new T.TextureLoader()
-  const [sky,road,rough,aggregate,needles,snowMap,snowN,snowR]=await Promise.all([vista,track,ice,grit,branchTexture,snowDiffuse,snowNormal,snowRoughness].map(url=>loader.loadAsync(url)))
-  const [bark,rock,rockN]=await Promise.all([barkDiffuse,rockDiffuse,rockNormal].map(url=>loader.loadAsync(url)))
-  rock.colorSpace=bark.colorSpace=sky.colorSpace=needles.colorSpace=T.SRGBColorSpace
-  bark.wrapS=bark.wrapT=T.RepeatWrapping
-  bark.repeat.set(1,9)
-  needles.anisotropy=4
-  for(const tex of [road,rough,aggregate,snowMap,snowN,snowR]){
+  const [rough,aggregate]=await Promise.all([ice,grit].map(url=>loader.loadAsync(url)))
+  for(const tex of [rough,aggregate]){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
     tex.anisotropy=16
     tex.flipY=false
   }
-  skyTex.value=sky
   const data=new Uint8Array(256*256)
   let seed=58
   for(let i=0;i<data.length;i++){
@@ -56,11 +37,10 @@ export async function loadTextures(){
   cloudMap.value=noise
   citySky.value=await loader.loadAsync(night)
   citySky.value.colorSpace=T.SRGBColorSpace
-  return {sky,road,rough,aggregate,needles,snowMap,snowN,snowR,bark,rock,rockN}
+  return {rough,aggregate}
 }
 
 const skyFn=`
-uniform sampler2D vista;
 uniform sampler2D citySky;
 uniform sampler2D cloudMap;
 uniform float cloudTime;
@@ -80,19 +60,11 @@ vec3 skyColor(vec3 r){
       smoothstep(.34,.75,n)*(1.-.56*r.y));
     return mix(col*.77,storm,smoothstep(.31,.69,el));
   }
-  float u=.5+az*.41;
-  u=1.-abs(mod(u,2.)-1.);
-  vec2 uv=vec2(u, .09+el*1.18);
-  vec3 c=texture2D(vista,clamp(uv,0.,1.)).rgb;
-  c=mix(c,vec3(.025,.12,.34),smoothstep(.77,1.15,uv.y));
-  c=mix(vec3(.43,.53,.68),c,smoothstep(-.2,.01,el));
-  float d=distance(r,sun);
-  c+=vec3(1.,.64,.29)*(.012/(.024+d)+9.*exp(-d*130.));
-  return mix(vec3(.52,.72,.95),c,f4);
+  return vec3(.01,.03,.08);
 }`
 export function lighting(scene,renderer){
   const dome=new T.Mesh(new T.SphereGeometry(50,64,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{vista:skyTex,sun:{value:sunDir},...fx},
+    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir},...fx},
     vertexShader:`varying vec3 ray;
     void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
     fragmentShader:defs+skyFn+`
@@ -101,11 +73,9 @@ export function lighting(scene,renderer){
   }))
   dome.frustumCulled=false
   dome.renderOrder=-100
-  const hdr=new HDRLoader().parse(hdrData.buffer)
-  const environment=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type)
+  const environment=citySky.value.clone()
   environment.mapping=T.EquirectangularReflectionMapping
-  environment.magFilter=environment.minFilter=T.LinearFilter
-  environment.flipY=true;environment.needsUpdate=true
+  environment.needsUpdate=true
   dome.layers.enable(1)
   scene.add(dome)
   scene.environment=environment
@@ -121,19 +91,6 @@ export function lighting(scene,renderer){
   key.shadow.radius=2.5
   skyLight.layers.enable(1)
   scene.add(key,key.target,skyLight)
-  // A lower-resolution second view, reflected around the plane of the lake.
-  const lake=new Reflector(new T.PlaneGeometry(1650,2090),{textureWidth:1024,textureHeight:576,multisample:0,clipBias:.001})
-  lake.rotation.x=-Math.PI/2
-  lake.position.set(0,-1.35,-235)
-  lake.material.fragmentShader=lake.material.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );',`
-    vec3 p=vUv.xyz/vUv.w;
-    float ripple=sin(p.y*1700.+sin(p.x*130.))*cos(p.x*322.+p.y*33.);
-    vec4 base=texture2D(tDiffuse,p.xy+vec2(.001,.002)*ripple);
-  `).replace('blendOverlay( base.rgb, color )','base.rgb*vec3(.56,.74,.87)+vec3(.03,.063,.09)+.024*ripple')
-  const plain=new T.Mesh(lake.geometry,new T.MeshBasicMaterial({color:0x6384a0}))
-  plain.position.copy(lake.position)
-  plain.rotation.copy(lake.rotation)
-  scene.add(lake,plain)
   const blue=new T.PointLight(0x167fff,1,15,1.7),pink=new T.PointLight(0xff1764,1,15,1.7)
   scene.add(blue,pink)
   return (x,quality,night,d,time)=>{
@@ -154,90 +111,14 @@ export function lighting(scene,renderer){
     key.position.copy(key.target.position).addScaledVector(sunDir,110)
     renderer.shadowMap.enabled=enabled(5)
     key.castShadow=enabled(5)
-    scene.environmentIntensity=night?.085:enabled(4)?.28:.06
+    scene.environmentIntensity=enabled(4)?.21:0
     const resolution=Math.min(renderer.capabilities.maxTextureSize,[3072,2048,1024,4096][quality])
-    const lakeWidth=quality===3?2560:1024
-    lake.getRenderTarget().setSize(lakeWidth,lakeWidth*9/16)
     if(key.shadow.mapSize.x!==resolution){
       key.shadow.mapSize.setScalar(resolution)
       key.shadow.map?.dispose()
       key.shadow.map=null
     }
-    lake.visible=!night&&enabled(6)
-    plain.visible=!night&&!lake.visible
   }
-}
-
-export function groundMaterial(tex){
-  const m=new T.MeshStandardMaterial({roughness:1,side:T.DoubleSide})
-  m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,fx,{tracks:{value:tex.road},ice:{value:tex.rough},asphalt:{value:tex.aggregate},head:lights,sun:{value:sunDir}})
-    Object.assign(s.uniforms,{snowMap:{value:tex.snowMap},snowN:{value:tex.snowN},snowR:{value:tex.snowR}})
-    s.vertexShader='varying vec2 st;varying vec3 worldPos;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      st=uv;
-      worldPos=(modelMatrix*vec4(position,1.)).xyz;
-    `)
-    s.fragmentShader=defs+`varying vec2 st;varying vec3 worldPos;
-    uniform sampler2D tracks,ice,asphalt,snowMap,snowN,snowR;
-    uniform vec4 head;
-    uniform vec3 sun;
-    `+s.fragmentShader
-    .replace('#include <map_fragment>',`
-      float edge=abs(st.x);
-      float road=1.-smoothstep(4.2,4.92,edge);
-      float off=st.x+.17*sin(st.y*.28)+.12*sin(st.y*.63);
-      vec2 trackUV=vec2(off*.1+.5,st.y/24.);
-      vec2 snowUV=vec2(worldPos.x*.087,st.y*.097);
-      vec3 t=texture2D(tracks,trackUV).rgb;
-      vec3 powder=texture2D(tracks,snowUV).rgb;
-      float micro=texture2D(ice,st*vec2(.52,.27)).r;
-      vec2 fieldUV=st*.21;
-      float packedSnow=texture2D(snowMap,fieldUV).r;
-      float snowGloss=texture2D(snowR,fieldUV).r;
-      vec2 normalSnow=texture2D(snowN,fieldUV).rg-.5;
-      vec3 chip=texture2D(asphalt,st*.367).rgb;
-      float gravel=texture2D(asphalt,st*.143).r;
-      float coarse=texture2D(ice,st*.092).r;
-      float salt=clamp((micro-.53)*.3+(coarse-.54)*.41+(gravel-.42)*.52+(chip.r-.42)*.4,-.4,.5);
-      float exposed=road*f0*(1.-smoothstep(.52,.81,t.r+salt*.75+smoothstep(3.25,4.5,edge)*.36));
-      float alb=mix(.905+(powder.r-.76)*.22,t.r,road);
-      float grain=(micro-.55)*.105;
-      vec3 snow=vec3(.86,.919,.98)*pow(mix(.95,max(.1,alb+grain),f0),1.73);
-      snow*=clamp(.98+(packedSnow-.77)*1.68,.52,1.21);
-      float flecks=smoothstep(.57,.93,chip.r+.48*(gravel-.44)+.16*salt);
-      vec3 tar=vec3(.098,.111,.13)*max(.13,.41+gravel*.84+(chip.r-.38)*2.8+salt*.7);
-      snow=mix(snow,tar+vec3(.63,.69,.75)*flecks,exposed);
-      snow+=f0*(chip.r-.38)*.093;
-      snow=max(snow,vec3(.007));
-      float ridge=exp(-pow(abs(edge-4.95)*1.6,2.));
-      float occ=1.-f3*(.19*ridge+.13*smoothstep(6.,16.,edge));
-      diffuseColor.rgb=snow*occ;
-      vec2 delta=worldPos.xz-head.xy;
-      float reach=dot(delta,head.zw);
-      float sideDist=abs(dot(delta,vec2(-head.w,head.z)));
-      float beam=(1.-smoothstep(.2,1.1,abs(sideDist-.74)/max(.01,reach*.23)))*smoothstep(1.9,5.,reach)*(1.-smoothstep(6.,36.,reach));
-    `)
-    .replace('#include <roughnessmap_fragment>',`
-      float iceval=texture2D(ice,trackUV).r;
-      float roughnessFactor=mix(.69+.27*snowGloss,clamp(iceval*.78+(chip.r-.32)*.15,.255,.94),f2*road);
-    `)
-    .replace('#include <normal_fragment_maps>',`
-      vec2 ruts=(mix(powder.gb,t.gb,road)-.5)*vec2(1.,-1.);
-      ruts+=(chip.gb-.5)*(.21+.81*exposed);
-      ruts+=vec2(normalSnow.x,-normalSnow.y)*(1.-exposed)*2.04;
-      normal=normalize(normal+mat3(viewMatrix)*vec3(ruts.x,0.,ruts.y)*f1*1.11);
-    `)
-    .replace('#include <emissivemap_fragment>',`
-      totalEmissiveRadiance+=beam*vec3(.27,.33,.4)*f9*(snow+.22);
-      float forward=pow(max(0.,dot(sun,normalize(worldPos-cameraPosition))),9.);
-      vec3 normalWS=inverseTransformDirection(normal,viewMatrix);
-      float thin=pow(max(dot(normalize(worldPos-cameraPosition),normalize(sun-normalWS*.24)),0.),7.);
-      float wrap=clamp((dot(normalWS,sun)+.41)/1.41,0.,1.);
-      totalEmissiveRadiance+=f7*(.022+.09*forward+.16*thin*(.5+wrap))*vec3(1.,.73,.5)*snow*(1.-.64*road);
-    `)
-  }
-  return m
 }
 
 export function film(renderer,scene,camera){
@@ -296,9 +177,9 @@ export function film(renderer,scene,camera){
     varying vec2 v;
     void main(){
       vec2 d=v-vec2(.5,.58);
-      float speedBlur=.034*smoothstep(.43,1.19,velocity);
-      float nitroBlur=.095*smoothstep(.0,.54,boost)+.035*boost;
-      float amt=f10*(speedBlur+nitroBlur)*smoothstep(.17,.62,length(d*vec2(1.45,1.)));
+      float speedBlur=.079*smoothstep(.18,.94,velocity);
+      float nitroBlur=.107*smoothstep(.0,.42,boost)+.045*boost;
+      float amt=f10*(speedBlur+nitroBlur)*smoothstep(.10,.55,length(d*vec2(1.45,1.)));
       float body=1.-smoothstep(.13,.225,abs(d.x));
       amt*=1.-body*(1.-smoothstep(.45,.56,v.y));
       vec2 uv=v;
@@ -403,8 +284,8 @@ export function film(renderer,scene,camera){
       const impact=s.hit*s.hit
       const pan=uniforms.pan.value
       const strength=enabled(10)?1:0
-      const blur=(rate,extra)=>T.MathUtils.clamp(.014*rate+extra,-.042,.042)*strength
-      pan.x=T.MathUtils.damp(pan.x,blur(turn,.024*impact*Math.sign(s.sideSpeed||1)),26,dt)
+      const blur=(rate,extra)=>T.MathUtils.clamp(.028*rate+extra,-.062,.062)*strength
+      pan.x=T.MathUtils.damp(pan.x,blur(turn-.42*s.omega,.045*impact*Math.sign(s.sideSpeed||1)),26,dt)
       pan.y=T.MathUtils.damp(pan.y,blur(-tilt,.034*impact),26,dt)
       if(!strength)pan.set(0,0)
     },
@@ -420,8 +301,8 @@ export function film(renderer,scene,camera){
       buffer.dispose();other?.dispose()
       interpolation.release();pending=false
       multiplier=gen
-      buffer=target(w,h,gen>1?0:samples,gen>1)
-      other=gen>1?target(w,h,0,true):null
+      buffer=target(w,h,samples,gen>1)
+      other=gen>1?target(w,h,samples,true):null
       shafts.setSize(Math.floor(w/4),Math.floor(h/4))
       uniforms.px.value.set(1/w,1/h)
     },

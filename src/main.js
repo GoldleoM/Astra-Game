@@ -1,19 +1,18 @@
 import * as T from 'three'
-import {lighting,loadTextures,lights,film,lensFlare} from './graphics'
+import {lighting,loadTextures,lights,film} from './graphics'
 import {reflections} from './reflections'
-import {world,setRoute,route} from './world'
+import {route} from './world'
 import {metropolis} from './city'
 import {traffic} from './traffic'
 import {prismArches} from './prism'
 import {tireWake} from './wake'
+import {skidEffects} from './skid'
 import {roadGrit} from './grit'
 import {controls} from './controller'
 import {fallen} from './streets'
 import {initial,advance,slowFactor,cameraRig} from './drive'
 import {car} from './svj'
-import {snowfall} from './snow'
 import {engine} from './audio'
-import {banks} from './banks'
 import {hud,effects,$} from './hud'
 
 async function main(){
@@ -22,22 +21,20 @@ async function main(){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.075,900)
-  camera.layers.enable(2)
   const textures=await loadTextures()
-  const sun=lighting(scene,renderer),landscape=world(scene,textures),player=await car(scene),particles=snowfall(scene)
+  const sun=lighting(scene,renderer),player=await car(scene)
   const post=film(renderer,scene,camera),placeCamera=cameraRig(camera,player.root,lights)
   const s=initial(),keys=new Set(),audio=engine()
   $('volume').onchange=()=>audio.volume=Number($('volume').value)
-  const powder=banks(scene,renderer)
   const city=await metropolis(scene,textures)
-  const cars=traffic(scene)
+  const probe=reflections(renderer,scene,player,textures)
+  const cars=await traffic(scene,probe.visible)
   $('traffic').onchange=()=>cars.reset(+$('traffic').value)
   const arches=prismArches(scene)
   const wake=tireWake(scene)
+  const tracks=skidEffects(scene)
   const gravel=roadGrit(scene)
   let prism=!matchMedia('(prefers-reduced-motion: reduce)').matches,time=0,surge=0
-  s.granular=true
-  const probe=reflections(renderer,scene,player,textures)
   let paused=false,mute=false,mode=0,quality=matchMedia('(pointer:coarse)').matches?2:0,scale=1
   const gl=renderer.getContext()
   const adapter=gl.getExtension('WEBGL_debug_renderer_info')
@@ -47,10 +44,11 @@ async function main(){
   let boostKick=0,boostWasOn=false
   let start=performance.now(),last=start,frames=0,fps=0,stats=false,dirty=true
   function size(){
-    const pixelRatio=Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(innerWidth*innerHeight)))
+    const width=Math.max(1,$('game').clientWidth),height=Math.max(1,$('game').clientHeight)
+    const pixelRatio=Math.min(devicePixelRatio,[1.6,1.25,1,2.5][quality],Math.sqrt([4150000,2100000,1100000,8294400][quality]/(width*height)))
     renderer.setPixelRatio(pixelRatio)
-    renderer.setSize(innerWidth,innerHeight,false)
-    camera.aspect=innerWidth/innerHeight
+    renderer.setSize(width,height,false)
+    camera.aspect=width/height
     rw=Math.max(4,Math.round(gl.drawingBufferWidth*scale))
     rh=Math.max(4,Math.round(gl.drawingBufferHeight*scale))
     post.resize(rw,rh,quality===3?4:quality===0?2:0,gen,scale<1)
@@ -65,18 +63,28 @@ async function main(){
     $('framegen').value=String(gen)
     size()
   }
-  addEventListener('resize',size)
+  let resizeFrame
+  function resize(){
+    cancelAnimationFrame(resizeFrame)
+    resizeFrame=requestAnimationFrame(size)
+  }
+  addEventListener('resize',resize)
+  window.visualViewport?.addEventListener('resize',resize)
+  for(const event of ['selectstart','contextmenu','gesturestart','gesturechange']){
+    document.addEventListener(event,e=>{
+      if(!paused&&e.target.closest?.('#hud,#game'))e.preventDefault()
+    },{passive:false})
+  }
   $('quality').selectedIndex=quality
   $('quality').onchange=preset
   $('upscale').onchange=()=>{scale=+$('upscale').value;size()}
   $('framegen').onchange=()=>{gen=+$('framegen').value;size()}
   preset()
-  const trace=particles.uniforms.trace
   function telemetry(on){
     stats=on;$('stats').hidden=!on
     $('toggles').lastElementChild.lastElementChild.checked=on
   }
-  effects({'Prism city (T)':[prism,x=>{prism=x;dirty=true}],'Snowfall':[true,x=>s.snow=x],'Snow shadow rays':[true,x=>trace.value=x],'Lens flare':[true,x=>lensFlare.value=+x],'Snowbank grains':[true,x=>s.granular=x],'Performance HUD':[false,telemetry]})
+  effects({'Prism city (T)':[prism,x=>{prism=x;dirty=true}],'Performance HUD':[false,telemetry]})
   const prismBox=$('toggles').querySelector('[data-prism]')
   function menu(open,tune=false){
     document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
@@ -90,15 +98,11 @@ async function main(){
     last=performance.now()
   }
   function reset(){
-    setRoute($('route').selectedIndex);fallen.clear();input.center();input.stop();cars.reset()
+    fallen.clear();input.center();input.stop();cars.reset()
     document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
-    document.querySelector('.place b').textContent=$('route').value
     Object.assign(s,initial(),{snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity})
     dirty=true
     menu(false)
-  }
-  $('route').onchange=()=>{
-    $('reset').firstChild.textContent='Start '+$('route').value+' '
   }
   $('assist').onchange=()=>s.assist=Number($('assist').value)
   $('sensitivity').onchange=()=>s.sensitivity=Number($('sensitivity').value)
@@ -163,7 +167,7 @@ async function main(){
     accumulated=0
     if(dirty)post.reset()
     renderer.info.reset()
-    landscape(s.d,particles);city(s.d,route===3,visualDt,quality,rw)
+    city(s.d,route===3,visualDt,quality,rw)
     const trippy=prism&&route===3
     time+=visualDt
     surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
@@ -175,15 +179,10 @@ async function main(){
     cars.show(s)
     post.motion(s,visualDt)
     wake(s,player.root,visualDt,route===3,rh)
+    tracks.update(s,camera,visualDt)
     gravel(s,player.root,visualDt,quality)
     sun(player.root.position.x,quality,route===3,s.d,time)
     probe(s.speed>0||dirty||trippy,quality)
-    if(route===3)camera.layers.disable(2)
-    else{
-      camera.layers.enable(2)
-      particles.update(s,player.root,visualDt,rh)
-      powder(s,visualDt,rh,quality)
-    }
     post.render(s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
     if(post.pending)generated++
@@ -211,7 +210,7 @@ async function main(){
   draw(0)
   $('loading').hidden=true
   if(location.search.includes('test')){
-    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,particles,gpu,menu,audio,cars,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
+    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
   }
   start=last=performance.now()
   requestAnimationFrame(loop)

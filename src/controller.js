@@ -94,7 +94,11 @@ export function controls(canvas,actions){
     const x=axis(p.axes[0])
     return {steer:x*(.45+.55*abs(x)),gas:axis(p.buttons[7].value,.035),brake:axis(p.buttons[6].value,.035),skid:buttons[0],boost:buttons[1]}
   }
+  let crashAt=-1000,force=0,side=0
   function feedback(s,now){
+    if(s.crashPulse>0){
+      crashAt=now;force=s.crashPulse;side=s.crashSide;s.crashPulse=0;next=0
+    }
     if(!level||!actuator||failed||!document.hasFocus())return stop()
     if(s.gear!==gear){shift=now+92;gear=s.gear}
     const moving=unit(s.speed/6),ground=s.air?0:moving
@@ -103,16 +107,18 @@ export function controls(canvas,actions){
     if(now<next)return
     const rpm=s.rpm,spin=unit(max(...s.wheels.map(w=>w.slip))-.1)*ground
     const slide=unit(abs(s.slip)*4.2)*ground
-    const impact=s.impact||0
+    const age=now-crashAt
+    const impact=force*(age<64?1:age<310?.81*Math.exp(-(age-64)/105):0)
+    const snap=force*(age<52?1:age<160?.36*Math.abs(sin(age*.049)):0)
     const shiftKick=unit((shift-now)/92)*moving
     const engine=(.13+.21*rpm+.23*s.pedal)*(.79+.21*sin(now*(.021+.015*rpm)))*moving
     const brakes=unit(s.braking*1.25-.23)*ground*(sin(now*.076)>0?1:.24)
     const curb=(s.curbPulse||0)*ground
     const pull=unit(s.ax/10)*moving
     const strong=unit(.12*moving+.13*engine+impact+curb*.88+rough*.39+shiftKick*1.2+.48*pull+.47*slide+(s.boosting?.46:0))
-    const weak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+impact*.57+curb*.55)
-    const left=unit(brakes*1.25+curb*.64+impact*.59+slide*.32)
-    const right=unit(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0))
+    const weak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+snap+curb*.55)
+    const left=unit(brakes*1.25+curb*.64+snap*(.7-.3*side)+slide*.32)
+    const right=unit(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0)+snap*(.7+.3*side))
     if(max(strong,weak)<.015)return stop()
     next=now+32;last=now
     const type=trigger?'trigger-rumble':'dual-rumble'

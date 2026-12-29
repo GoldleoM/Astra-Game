@@ -81,6 +81,7 @@ export function hud(s){
 export function effects(options){
   const labels=[...features,...Object.keys(options)]
   labels.forEach((name,i)=>{
+    if(!name)return
     const label=document.createElement('label'),input=document.createElement('input')
     if(name==='Prism city (T)')input.dataset.prism=''
     input.type='checkbox';input.checked=i<features.length?enabled(i):options[name][0]

@@ -20,13 +20,7 @@ try{
  page.on('pageerror',e=>console.error(e.stack))
  await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
  await page.waitForFunction(()=>window.testDrive,null,{timeout:25000})
- const snow=process.argv.includes('--snow')
- if(snow){
-   await page.keyboard.press('Escape')
-   await page.selectOption('#route',{index:0})
-   await page.click('#reset')
- }
- const route=await page.locator('#route option:checked').textContent()
+ const route='Neon Harbor'
  const adapter=await page.evaluate(()=>testDrive.gpu)
  console.log(adapter)
  const sampleTime=async()=>{
@@ -82,5 +76,5 @@ try{
  }
  Object.assign(summary,{route,resolution:'1920x1080',scriptedRun:true})
  console.log(summary)
- writeFileSync(snow?'benchmark-snow.json':'benchmark.json',JSON.stringify({summary,samples},null,2))
+ writeFileSync('benchmark.json',JSON.stringify({summary,samples},null,2))
 }finally{await browser.close()}

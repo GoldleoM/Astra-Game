@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Astra • Endless Drive</title>
 <style>/*STYLE*/</style></head>
 <body>
-<canvas id="game" aria-label="Astra endless snow rally"></canvas>
+<canvas id="game" aria-label="Astra night drive"></canvas>
 <div id="hud">
 <header>
 <div class="brand"><svg viewBox="0 0 64 42"><path d="M0 40 33 2h13L14 40zM20 40 48 7l15 33H30l8-10h10l-4-8-15 18z"/></svg><div><b>ASTRA</b><small>NIGHT RUN</small></div></div>
@@ -41,7 +41,6 @@
 <label>City traffic <select id="traffic"><option value="0">Off</option><option value="18">Light</option><option value="38" selected>Normal</option><option value="70">Heavy</option></select></label>
 <label>Steering response <select id="sensitivity"><option value="0.72">Gentle</option><option value="1" selected>Sport</option><option value="1.36">Quick</option></select></label>
 <label>Steering assist <select id="assist"><option value="0">Off</option><option value="0.15" selected>Low</option><option value="0.5">Medium</option><option value="1">High</option></select></label>
-<label>Route <select id="route"><option>Frostline Pass</option><option>Glacier Lake</option><option>Switchback Ridge</option><option selected>Neon Harbor</option></select></label>
 <label>Game volume <select id="volume"><option value="0">Off</option><option value=".35">35%</option><option value=".7">70%</option><option value="1" selected>100%</option></select></label>
 <label>Controller rumble <select id="rumble"><option value="0">Off</option><option value=".4">Light</option><option value=".8">Detailed</option><option value="1" selected>Full</option></select></label>
 <small>Hold brake at a stop for reverse</small>
@@ -52,9 +51,9 @@
 <button id="reset">Restart drive <kbd>R</kbd></button>
 </div>
 <button id="resume">Resume drive <span>➜</span></button>
-<details><summary>Sound and material credits</summary><p>Engine layers from <a target="_blank" rel="noopener" href="https://muted.io/performance-cars/">Performance Cars</a> by muted.io and ignition by looneybits, CC0. <a target="_blank" rel="noopener" href="https://opengameart.org/content/car-tire-squeal-skid-loop">Car Tire Squeal Skid Loop</a> by qubodup, <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, mixed and pitch-shifted. Poly Haven supplied the Winter Evening HDRI and the snow, rock and bark maps, CC0.</p></details>
+<details><summary>Sound and material credits</summary><p>Engine layers from <a target="_blank" rel="noopener" href="https://muted.io/performance-cars/">Performance Cars</a> by muted.io and ignition by looneybits, CC0. <a target="_blank" rel="noopener" href="https://opengameart.org/content/car-tire-squeal-skid-loop">Car Tire Squeal Skid Loop</a> by qubodup, <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, mixed and pitch-shifted.</p></details>
 <details><summary>Vehicle credits</summary><p>“Lamborghini Aventador SVJ SDC ( FREE )” by <a href="https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2" target="_blank" rel="noopener">SDC PERFORMANCE</a> via <a href="https://huggingface.co/datasets/allenai/objaverse" target="_blank" rel="noopener">Objaverse</a>. Adapted with new materials, lighting and a wheel rig under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p></details>
-<details><summary>Traffic credits</summary><p><a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/2019-honda-accord-aad70ad7eae3467e99c71ef0c7150138">2019 Honda Accord</a> by David_Holiday, <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/tesla-model-s-05fc567cc4e644d5bd3098cb521ab609">Tesla Model S</a> by Sengchor and <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/mercedes-benz-g-class-w263-1a2a52b16cad4e618af347461817895c">Mercedes Benz G-class W263</a> by Lexyc16 via Objaverse. Meshes rescaled and simplified with custom materials under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></details>
+<details><summary>Traffic credits</summary><p><a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/bmw-4-e2b5c8cdee764e1cadca5a7d6b1f4126">BMW 4</a> by Astral, <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/2019-honda-accord-aad70ad7eae3467e99c71ef0c7150138">2019 Honda Accord</a> by David_Holiday, <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/tesla-model-s-05fc567cc4e644d5bd3098cb521ab609">Tesla Model S</a> by Sengchor via Objaverse. Meshes rescaled and simplified with custom materials under <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></details>
 </section>
 </div>
 <div id="loading">ASTRA <small>Preparing Neon Harbor…</small></div>

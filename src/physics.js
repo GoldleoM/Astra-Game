@@ -1,5 +1,5 @@
 import {fork,road,tangent,curb,nearestPole,fallen,medianOpen} from './streets'
-import {route,land,center,clamp,heading,curve,grade,height,sin,cos,max,min,abs} from './world'
+import {route,center,clamp,heading,curve,grade,height,sin,cos,max,min,abs} from './world'
 
 const mass=1620, inertia=2480, g=9.81
 const wheelbase=2.7, track=1.72
@@ -8,7 +8,7 @@ const sq=x=>x*x
 export function chassis(){
   return {
     forward:0,sideSpeed:0,omega:0,slip:0,roll:0,bodyPitch:0,heave:0,
-    rollRate:0,pitchRate:0,heaveRate:0,ax:0,ay:0,drifting:0,driftMetres:0,
+    rollRate:0,pitchRate:0,heaveRate:0,ax:0,ay:0,drifting:0,driftMetres:0,slideHold:0,
     driftTotal:0,driftTime:0,steerAngle:0,assist:.15,sensitivity:1,
     wheels:[-1,1].flatMap(front=>[-1,1].map(side=>({
       x:side*track/2,z:front*wheelbase/2,front:front<0,spin:0,angle:0,
@@ -24,7 +24,7 @@ export function stepChassis(s,dt,input,acc,handbrake){
   const branch=city&&fork(s.d)>5?Math.sign(s.x):0
   const direction=city?tangent(s.d,branch):heading(s.d)
   const relative=s.yaw-direction,k=city?(tangent(s.d+1,branch)-tangent(s.d-1,branch))*.5:curve(s.d)
-  const surfaceHeight=(at,x)=>city?curb(at,x):land(at,x)
+  const surfaceHeight=curb
   // A center sample used to lift the entire rigid body before the rear
   // axle reached a curb. Let the four contact patches set ride height.
   let averageHeight=0
@@ -45,6 +45,9 @@ export function stepChassis(s,dt,input,acc,handbrake){
   let fx=0,fz=0,torque=0,weight=0,pitchMoment=0,rollMoment=0
   const onGround=!s.air
   const skid=handbrake&&v>5
+  const correcting=s.steer*s.slip>.013
+  s.slideHold=skid?.68:max(0,s.slideHold-dt*(correcting||s.braking>.15?3.8:1))
+  const driftEase=clamp(s.slideHold/.68,0,1)
   const hr=height(s.d),slope=grade(s.d)
   let worstGrip=1
   for(const w of s.wheels){
@@ -87,15 +90,15 @@ export function stepChassis(s,dt,input,acc,handbrake){
     // Lateral grip peaks, then falls as the contact patch starts to slide.
     // Release the rear gradually so the driver has time to countersteer.
     const slide=clamp((abs(angle)-.115)/.24,0,1)
-    w.release=smooth(w.release,loose?1:slide,loose?23:slide>w.release?14:rear?4.8:10,dt)
+    w.release=smooth(w.release,loose?1:rear?max(slide,driftEase):slide,loose?23:slide>w.release?14:rear?4.8:10,dt)
     const launch=rear?1-.19*s.pedal*clamp(1-v/14,0,1):1
     const grip=(rear?1.27:1.34)*(city?.935:.89)*(1-.49*shoulder)*launch*
-      (loose?.28:1-w.release*(rear?.27:.16))
+      (loose?.28:1-w.release*(rear?.27+.18*driftEase:.16))*(1+.24*s.braking)
     worstGrip=min(worstGrip,grip)
     const limit=w.load*grip*clamp(1-.085*(w.load/staticLoad-1),.85,1.09)
     const rearBias=.655-.12*clamp(abs(s.slip)*3,0,1)
     const drive=max(acc,0)*mass*(rear?rearBias:1-rearBias)*.5
-    const stop=max(-acc,0)*mass*(rear?.203:.297)
+    const stop=max(-acc,0)*mass*(rear?.208:.292)
     const requested=drive-stop
     const needed=clamp(requested/max(1,limit),-1,1)
     const targetSpin=loose?0:(along+abs(along)*.105*needed+max(0,requested-limit)*.002)/w.radius
@@ -135,7 +138,7 @@ export function stepChassis(s,dt,input,acc,handbrake){
     }
     if(abs(s.sideSpeed)>3.5&&!skid&&!s.reverse){
       const recovery=-Math.atan2(s.sideSpeed,max(1,s.forward))
-      s.omega-=dt*recovery*3.5
+      s.omega-=dt*recovery*(3.5-2.45*driftEase)
     }
   }else{
     s.omega=smooth(s.omega,0,2.8,dt)

@@ -91,7 +91,7 @@ export async function metropolis(scene,tex){
   const road=pavement(tex);city.add(road)
   const blocks=new Map(),box=new T.BoxGeometry()
   const {wall,shop,stone}=await architecture(tex)
-  const plain=new T.MeshBasicMaterial(),deck=new T.MeshStandardMaterial({map:tex.rock,color:0x778aaa,normalMap:tex.rockN,normalScale:new T.Vector2(.14,.14),roughness:.48})
+  const plain=new T.MeshBasicMaterial(),deck=new T.MeshStandardMaterial({map:tex.aggregate,color:0x778aaa,bumpMap:tex.rough,bumpScale:.09,roughness:.48})
   const metal=new T.MeshStandardMaterial({color:0x394a65,metalness:.64,roughness:.31})
   const planes=new T.PlaneGeometry()
   const signs=[sign('夜景酒店','#ff4096',true),sign('電脳都市','#3eeaff',true),sign('不夜城','#ff8148',true),sign('深夜食堂','#ff45cd',true)]

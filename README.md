@@ -1,10 +1,10 @@
 # Astra
 
-Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 105 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
+[Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 57 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
 
 ## A first drive
 
-Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30?102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves. The three snow routes are available from **Esc → Route → Start**.
+Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves. The three snow routes are available from **Esc → Route → Start**.
 
 For a drift, enter a bend at around 80–100 km/h. Turn, tap the handbrake, release it, then countersteer as the rear steps out. Look for a drift distance on the HUD. For a better sense of suspension movement try the close chase camera, then compare it with the high chase and hood-height views.
 
@@ -32,16 +32,14 @@ Prism defaults on unless reduced motion is requested by the OS. It adds moving a
 
 ## Rendering options
 
-Press **J** or open **G** to toggle 2? frame generation. It is off initially. WebGL uses depth and the vehicle and camera transforms to reconstruct an intermediate frame, with inputs and physics still sampled each refresh. F3 shows display and render rates separately. This adds about one display interval of latency. You may see artifacts at silhouettes and in reflections. The display rate is limited by browser scheduling.
+Open **G** to choose upscaling and frame generation. Extreme defaults to Quality upscaling and 4x frame generation. **J** toggles generation. The in-browser renderer uses depth and camera and vehicle transforms to interpolate one or three frames per rendered interval. F3 shows display and render rates separately. Interpolation can add latency or leave artifacts at moving edges. It is a WebGL implementation independent of DLSS.
 
-Extreme targets up to 8.29 million pixels with 4? MSAA in native mode, 6144-pixel shadows, a 3200?1800 street mirror and 1024-pixel cube faces. With frame generation, the renderer uses single-sample depth for reprojection. RTX 5090 adapters detected by the browser start on Extreme. Other desktop GPUs start on Ultra.
-
-Volume and vibration start at maximum and can be lowered separately from Esc. Controller vertical look is inverted relative to the earlier build.
+The motion blur switch controls speed, steering, collision and boost blur. Volume and vibration start at maximum and can be lowered separately from Esc. Vertical look is inverted on controllers.
 
 ## Simulation scope
 
 - The four wheels have individual loads, steering, slip, spring travel and rotation. Chassis pitch, roll and heave respond to forces. The detailed mesh uses grouped rigid assemblies. Streetlights pivot on impact and building boundaries use simplified colliders. The map is an endless driving route with branching sections.
-- Wet streets and lakes use planar reflections. The car uses a moving cubemap, filtered highlights and environment lighting. Snow uses a moving 32-meter simulation area with 2,097,152 GPU grain states. Snowflake shadow tests use simplified obstacles. These are real-time approximations in WebGL 2. The distant skylines and peaks are textured backdrops. Trees use 3D trunks and layered textured branch meshes. Streetlights are modeled in 3D. Loose gravel reacts to passing tires.
+- Wet streets use planar reflections. Nearby traffic and the player share a moving reflection probe. The skyline beyond the streamed buildings is a textured backdrop. Individual vehicles have a mass and yaw response, with simplified rectangular collision shapes. Traffic wheel motion and body lean are visual approximations.
 - Full asset credits are in [CREDITS.md](CREDITS.md). Model and sound attributions are also accessible in the pause menu.
 
 ## Development
@@ -50,4 +48,6 @@ The complete game is already built. To modify it, edit `src/`, then run `npm run
 
 Run `npm test` with Chrome installed. This exercises the offline build, checks WebGL errors, tests a simulated controller and records screenshots under `tools/`. The handling script prints steering and slide measurements.
 
-Run `npm run benchmark` or `node tools/benchmark.mjs --snow` on Windows with Chrome, NVIDIA drivers and the Windows GPU counters available. Each run holds throttle in a 1920×1080 headless Chrome window. See `benchmark.json` and `benchmark-snow.json`. Browser RAM is summed private allocation in MiB, browser VRAM is dedicated GPU allocation in MiB, and CPU is averaged across logical processors. GPU and total VRAM from nvidia-smi include other apps. The Windows 3D-engine sample only covers the busiest measured browser engine. Results depend on other GPU activity, power settings and browser scheduling.
+Run `npm run web` to build the hosted files in `dist/`. Pushes to main publish the game through Firebase Hosting. Use `node tools/hosted.mjs` to verify the local hosted build or pass the deployed URL as its first argument.
+
+Run `npm run benchmark` on Windows with Chrome, NVIDIA drivers and the Windows GPU counters available. Each run holds throttle in a 1920×1080 headless Chrome window. See `benchmark.json`. Browser RAM is summed private allocation in MiB, browser VRAM is dedicated GPU allocation in MiB, and CPU is averaged across logical processors. GPU and total VRAM from nvidia-smi include other apps. The Windows 3D-engine sample only covers the busiest measured browser engine. Results depend on other GPU activity, power settings and browser scheduling.

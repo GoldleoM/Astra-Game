@@ -1,54 +1,90 @@
 import * as T from 'three'
 import binary from '../assets/fleet.bin'
+import {MeshoptDecoder} from 'meshoptimizer/decoder'
+import {resolveContact} from './contact'
 import {fx} from './graphics'
 import {route,center,clamp,radial} from './world'
 import {fork,tangent} from './streets'
 
-// Each model has a near mesh and a second mesh for distance. A single
-// material ID per vertex keeps the entire fleet to six geometry batches.
+// Front axle, rear axle, tire radius and half-track in vehicle coordinates.
+const axles=[[-1.522,1.315,.324,.818],[-1.552,1.39,.354,.879],[-1.58,1.328,.335,.761]]
 function models(){
-  const data=new DataView(binary.buffer,binary.byteOffset,binary.byteLength)
+  const header=new DataView(binary.buffer,binary.byteOffset,binary.byteLength)
   let p=0
-  return Array.from({length:6},()=>{
-    const n=data.getUint32(p,true),m=data.getUint32(p+4,true)
-    p+=8
+  return Array.from({length:9},(_,id)=>{
+    const n=header.getUint32(p,true),m=header.getUint32(p+4,true)
+    const vs=header.getUint32(p+8,true),is=header.getUint32(p+12,true)
+    p+=16
+    const vertices=new Uint8Array(n*12),indices=new Uint32Array(m)
+    MeshoptDecoder.decodeVertexBuffer(vertices,n,12,binary.subarray(p,p+vs))
+    p+=vs
+    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(indices.buffer),m,4,binary.subarray(p,p+is))
+    p+=is
+    const data=new DataView(vertices.buffer)
     const geo=new T.BufferGeometry()
     const xyz=new Float32Array(n*3),norm=new Int8Array(n*3),kind=new Uint8Array(n)
-    for(let j=0;j<n;j++,p+=12){
+    const axle=axles[Math.floor(id/3)]
+    const pivots=new Float32Array(n*3)
+    for(let j=0,p=0;j<n;j++,p+=12){
       for(let k=0;k<3;k++){
         xyz[j*3+k]=data.getInt16(p+k*2,true)*.0001
         norm[j*3+k]=data.getInt8(p+6+k)
       }
       kind[j]=data.getUint8(p+9)
+      const x=xyz[j*3],y=xyz[j*3+1],z=xyz[j*3+2]
+      const cz=z<0?axle[0]:axle[1]
+      if([1,3,4].includes(kind[j])&&Math.abs(x)>.59&&
+         (z-cz)**2+(y-axle[2])**2<(axle[2]+.009)**2){
+        pivots[j*3]=Math.sign(x)*axle[3]
+        pivots[j*3+1]=axle[2];pivots[j*3+2]=cz
+      }
     }
     geo.setAttribute('position',new T.BufferAttribute(xyz,3))
     geo.setAttribute('normal',new T.BufferAttribute(norm,3,true))
     geo.setAttribute('kind',new T.BufferAttribute(kind,1))
     geo.setAttribute('braking',new T.InstancedBufferAttribute(new Float32Array(72),1))
-    geo.setIndex(new T.BufferAttribute(new Uint32Array(binary.buffer,binary.byteOffset+p,m),1))
-    p+=m*4
+    geo.setAttribute('pivot',new T.BufferAttribute(pivots,3))
+    geo.setAttribute('motion',new T.InstancedBufferAttribute(new Float32Array(72*4),4))
+    geo.setIndex(new T.BufferAttribute(indices,1))
     return geo
   })
 }
 const palette=[0xe2ecfb,0x8e98ab,0x141925,0x283348,0xa41226,0xdde2e6,0x2c65b6,0x985332,0x0c615c,0x625993,0xe6ac37].map(c=>new T.Color(c))
-function paint(){
-  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{sky:fx.citySky},vertexShader:`
+function paint(probe){
+  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{sky:fx.citySky,probe},vertexShader:`
+    attribute vec3 pivot;
+    attribute vec4 motion;
+    mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
     attribute float kind,braking;
-    varying vec3 N,E;
+    varying vec3 N,E,P;
     varying float y;
     flat varying vec3 tint;
     flat varying float part,brake;
     void main(){
       mat4 M=modelMatrix*instanceMatrix;
-      vec4 pos=M*vec4(position,1.);
-      E=cameraPosition-pos.xyz;
-      N=mat3(M)*normal;
+      vec3 p=position,n=normal;
+      if(pivot.y>0.){
+        p-=pivot;
+        mat2 wheel=spin(motion.x);
+        p.yz=wheel*p.yz;n.yz=wheel*n.yz;
+        if(pivot.z<0.){
+          mat2 steer=spin(motion.y);
+          p.xz=steer*p.xz;n.xz=steer*n.xz;
+        }
+        p+=pivot;
+      }else{
+        p.y+=motion.z*p.z+motion.w*p.x;
+      }
+      vec4 pos=M*vec4(p,1.);
+      E=cameraPosition-pos.xyz;P=position;
+      N=mat3(M)*n;
       tint=instanceColor;
       y=position.y;part=kind;brake=braking;
       gl_Position=projectionMatrix*viewMatrix*pos;
     }`,fragmentShader:`
     uniform sampler2D sky;
-    varying vec3 N,E;
+    uniform samplerCube probe;
+    varying vec3 N,E,P;
     varying float y;
     flat varying vec3 tint;
     flat varying float part,brake;
@@ -57,23 +93,35 @@ function paint(){
       vec2 uv=vec2(.5+atan(r.x,-r.z)*.37,.16+.39*r.y);
       uv.x=1.-abs(mod(uv.x,2.)-1.);
       vec3 env=texture2D(sky,clamp(uv,.002,.998),2.).rgb;
+      vec3 reflected=textureLod(probe,r,part==2.?2.1:2.7).rgb;
+      env=mix(env,reflected/(1.+.44*reflected),1.-smoothstep(14.,60.,length(E)));
       float fres=pow(1.-abs(dot(v,n)),3.);
       vec3 base=part<.5?tint:part==3.?vec3(.33,.39,.47):vec3(.015,.021,.032);
-      float light=.28+.44*max(0.,n.y)+.26*max(0.,n.z);
+      float light=.23+.46*max(0.,n.y)+.23*max(0.,n.z);
       vec3 c=base*light*vec3(.94,.99,1.23);
-      float gloss=part==2.?.38:part==3.?.48:part<.5?.20:.04;
-      c+=(gloss+.38*fres)*env;
+      float gloss=part==2.?.34:part==3.?.6:part<.5?.31:.018;
+      c+=(gloss+.42*fres)*env;
+      float thin=pow(max(0.,r.y),32.);
+      c+=gloss*thin*vec3(.89,.93,1.22);
       c+=gloss*(.25+fres)*smoothstep(.60,.97,r.y)*vec3(.8,.86,.99);
       c*=smoothstep(.0,.42,y)*.75+.25;
-      if(part==5.)c=vec3(1.4+brake*3.,.013,.009);
-      if(part==6.)c=vec3(2.2,2.6,3.);
+      // A lacquered lens, fine horizontal louvres and recessed LED strips.
+      float ribs=.5+.5*cos(260.*P.y);
+      float band=1.-smoothstep(.012,.036,abs(mod(P.y+.18*abs(P.x),.105)-.0525));
+      if(part==5.)c=vec3(.23,.002,.004)+env*.052+vec3(1.,.006,.002)*(.18+.10*ribs+band*(.79+2.4*brake));
+      if(part==6.)c=env*.26+vec3(.73,.84,1.)*(.34+.18*ribs+2.5*band);
+      if(part<.5||part==2.){
+        c+=vec3(.58,.75,1.)*.40*pow(max(0.,dot(r,normalize(vec3(-.7,.5,-.37)))),32.);
+        c+=vec3(1.,.17,.42)*.34*pow(max(0.,dot(r,normalize(vec3(.74,.33,-.52)))),28.);
+      }
       if(part==7.)c=vec3(.51,.58,.66);
       gl_FragColor=vec4(mix(c,vec3(.041,.066,.13),.48*smoothstep(80.,315.,length(E))),1.);
     }`})
 }
 const laneX=(d,dir,lane)=>-dir*(fork(d)+9-3.6*lane)
-export function traffic(scene){
-  const fleet=[],mat=paint(),obj=new T.Object3D()
+export async function traffic(scene,probe){
+  await MeshoptDecoder.ready
+  const fleet=[],mat=paint(probe),obj=new T.Object3D()
   function batch(geo,material,count){
     const b=new T.InstancedMesh(geo,material,count)
     b.frustumCulled=false;b.count=0
@@ -97,8 +145,9 @@ export function traffic(scene){
       const delta=initial?random()*420-124:dir>0&&s.forward<target?-120-random()*12:288+random()*15
       const d=s.d+delta
       if(Math.abs(delta)<13||fleet.some(o=>o.dir===dir&&Math.abs(o.d-d)<13&&Math.abs(o.lane-lane)<1))continue
-      const model=fast?1:Math.floor(random()*3)
-      fleet.push({id:id++,model,dir,d,lane,goal:lane,fast,target,speed:target,color:palette[Math.floor(random()*palette.length)],timer:1+random()*4,contact:0,brake:0})
+      const model=fast?2:Math.floor(random()*3)
+      fleet.push({id:id++,model,dir,d,lane,goal:lane,fast,target,speed:target,color:palette[Math.floor(random()*palette.length)],timer:1+random()*4,contact:0,brake:0,
+        mass:[1520,2110,1740][model],vx:0,vd:0,offset:0,spin:0,rotation:0,yawRate:0,steer:0,dive:0,roll:0})
       return
     }
   }
@@ -112,7 +161,6 @@ export function traffic(scene){
       if(z>310||z< -141)fleet.splice(i,1)
     }
     for(let j=fleet.length;j<density;j++)spawn(s,init)
-    const playerX=center(s.d)+s.x
     for(const c of fleet){
       const {dir,d}=c
       c.timer-=dt;c.contact=Math.max(0,c.contact-dt)
@@ -139,40 +187,22 @@ export function traffic(scene){
       const turn=clamp((c.goal-c.lane)*4,c.fast?-1.24:-.55,c.fast?1.24:.55)
       c.lane=Math.abs(c.goal-c.lane)<.006?c.goal:c.lane+turn*dt
       const desired=Math.min(c.target,Math.max(0,lead+(gap-follow)*.68))
-      const delta=clamp((desired-c.speed)*1.9,-10,c.fast?6:2.4)
+      const delta=clamp(((c.contact?0:desired)-c.speed)*1.9,-10,(c.fast?6:2.65)*1620/c.mass)
       c.speed=Math.max(0,c.speed+dt*delta)
       c.brake=delta< -1.3?1:Math.max(0,c.brake-3*dt)
-      c.angle=tangent(d,-dir)+Math.atan(3.6*turn/Math.max(c.speed,14))
-      c.d+=dir*dt*c.speed*Math.cos(c.angle)
-      c.x=center(c.d)+laneX(c.d,dir,c.lane)
-      const dx=playerX-c.x,dz=s.d-c.d
-      if(Math.abs(dz)>5||Math.abs(dx)>6||c.contact)continue
-      const co=Math.cos(c.angle),sn=Math.sin(c.angle)
-      const lateral=dx*co-dz*sn,long=dx*sn+dz*co
-      if(Math.abs(lateral)>1.91||Math.abs(long)>4.61)continue
-      // Exchange normal speed and preserve the tangential component.
-      const side=Math.sign(lateral)||1
-      const rel=s.yaw-c.angle
-      const speed=s.forward*Math.cos(rel)-s.sideSpeed*Math.sin(rel)
-      if(1.91-Math.abs(lateral)<4.61-Math.abs(long)){
-        s.sideSpeed+=side*1.8
-        s.x+=side*.045
-        c.goal=clamp(Math.round(c.lane)-dir*side,0,5)
-        c.contact=.22
-      }else if((speed-dir*c.speed)*long<0){
-        if(dir>0){
-          const impulse=clamp((speed-c.speed)*.54,-5,26)
-          s.forward=Math.max(0,s.forward-impulse)
-          c.speed+=impulse
-          c.contact=.27
-        }else{
-          s.forward*=.24;c.speed*=.26
-          s.sideSpeed+=side*3
-          c.contact=1.4
-          c.goal=clamp(Math.round(c.lane)+side,0,5)
-        }
-      }else continue
-      s.hit=Math.max(s.hit,.54)
+      const heading=tangent(d,-dir),bend=(tangent(d+3,-dir)-tangent(d-3,-dir))/6
+      c.angle=heading+Math.atan(3.6*turn/Math.max(c.speed,14))
+      c.steer+=(clamp(dir*bend*2.84+turn*.095,-.34,.34)-c.steer)*dt*7
+      c.spin=(c.spin-dt*c.speed/axles[c.model][2])%(2*Math.PI)
+      c.dive+=(-delta*.0017-c.dive)*dt*8
+      c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02,-.052,.052)-c.roll)*dt*7
+      c.yawRate-=dt*(c.rotation*(c.contact?1:14)+c.yawRate*(c.contact?1.8:6))
+      c.rotation+=c.yawRate*dt
+      c.vx*=Math.exp(-dt*3.8);c.vd*=Math.exp(-dt*3.8)
+      c.offset=clamp(c.offset+c.vx*dt,-3,3)*Math.exp(-dt*(c.contact?.15:1.24))
+      c.d+=dt*(dir*c.speed*Math.cos(c.angle)+c.vd)
+      c.x=center(c.d)+laneX(c.d,dir,c.lane)+c.offset
+      resolveContact(s,c)
     }
   }
   function show(s){
@@ -180,19 +210,20 @@ export function traffic(scene){
     shadow.count=halo.count=0
     if(route===3)for(const c of fleet){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
-      const b=batches[2*c.model+(dist>26?1:0)]
+      const b=batches[3*c.model+(dist>32?2:dist>11?1:0)]
       obj.position.set(c.x,.015,z)
-      obj.rotation.set(0,-c.angle+(c.dir<0?Math.PI:0),0)
+      obj.rotation.set(0,-c.angle-c.rotation+(c.dir<0?Math.PI:0),0)
       obj.scale.setScalar(1);obj.updateMatrix()
       b.setMatrixAt(b.count,obj.matrix);b.setColorAt(b.count,c.color)
+      b.geometry.attributes.motion.setXYZW(b.count,c.spin,c.steer,c.dive,c.roll)
       b.geometry.attributes.braking.setX(b.count++,c.brake)
       obj.position.y=.028;obj.updateMatrix()
       shadow.setMatrixAt(shadow.count++,obj.matrix)
       const back=c.dir*(z-5)<0
       for(const side of [-1,1]){
-        const x=side*(c.model===2?.81:.693),end=c.dir*(back?1:-1)*(c.model===2?2.27:2.345)
-        obj.position.set(c.x+x*Math.cos(c.angle)-end*Math.sin(c.angle),back?(c.model===2?.51:.83):.72,z+end*Math.cos(c.angle)+x*Math.sin(c.angle))
-        const w=back?.89+.56*c.brake:1.46
+        const x=side*.693,end=c.dir*(back?1:-1)*(c.model===2?2.24:2.345)
+        obj.position.set(c.x+x*Math.cos(c.angle+c.rotation)-end*Math.sin(c.angle+c.rotation),back?.83:.72,z+end*Math.cos(c.angle+c.rotation)+x*Math.sin(c.angle+c.rotation))
+        const w=back?.52+.49*c.brake:1.06
         obj.scale.set(w,w*.66,1);obj.updateMatrix()
         halo.setMatrixAt(halo.count,obj.matrix);halo.setColorAt(halo.count++,back?red:white)
       }
@@ -202,7 +233,10 @@ export function traffic(scene){
       if(!b.visible)continue
       b.instanceMatrix.needsUpdate=true
       if(b.instanceColor)b.instanceColor.needsUpdate=true
-      if(b.material===mat)b.geometry.attributes.braking.needsUpdate=true
+      if(b.material===mat){
+        b.geometry.attributes.braking.needsUpdate=true
+        b.geometry.attributes.motion.needsUpdate=true
+      }
     }
   }
   return {step,show,reset,fleet}

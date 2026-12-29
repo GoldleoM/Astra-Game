@@ -13,6 +13,9 @@ try{
   const cdp=await page.context().newCDPSession(page)
   for(const [width,height] of [[844,390],[390,844]]){
     await page.setViewportSize({width,height})
+    await page.waitForFunction(()=>Math.abs(testDrive.camera.aspect-innerWidth/innerHeight)<.01)
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#touch button')).userSelect),'none')
+    assert.equal(await page.evaluate(()=>visualViewport.scale),1)
     const touchPoints=[]
     for(const key of ['KeyW','KeyD','ShiftLeft']){
       const r=await page.locator('[data-key="'+key+'"]').boundingBox()

@@ -8,27 +8,18 @@ The models below are used under [Creative Commons Attribution 4.0](https://creat
 
 ### Neon Harbor traffic
 
-The following Objaverse vehicles are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Astra rescaled them, simplified the meshes for two distances, replaced their materials and packed the results into `assets/fleet.bin`. The numbers correspond to the `astra-traffic-N.glb` input names in `tools/fleet.mjs`.
+The following Objaverse vehicles are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Astra rescaled them, simplified the meshes for three distances, replaced their materials and packed the results into `assets/fleet.bin`. The numbers correspond to the `astra-traffic-N.glb` input names in `tools/fleet.mjs`.
 
 - 23 · [2019 Honda Accord](https://sketchfab.com/3d-models/2019-honda-accord-aad70ad7eae3467e99c71ef0c7150138) by David_Holiday
 - 26 · [Tesla Model S](https://sketchfab.com/3d-models/tesla-model-s-05fc567cc4e644d5bd3098cb521ab609) by Sengchor
-- 2 · [Mercedes Benz G-class W263](https://sketchfab.com/3d-models/mercedes-benz-g-class-w263-1a2a52b16cad4e618af347461817895c) by Lexyc16
+- 30 - [BMW 4](https://sketchfab.com/3d-models/bmw-4-e2b5c8cdee764e1cadca5a7d6b1f4126) by Astral
 
 ## Textures and lighting
-
-[Poly Haven](https://polyhaven.com/license) provides the following assets under CC0.
-
-- [Snow 02](https://polyhaven.com/a/snow_02) supplies the 4K diffuse, OpenGL normal and roughness maps.
-- [Rock Face 03](https://polyhaven.com/a/rock_face_03) supplies rock color and normal maps.
-- [Bark Willow 02](https://polyhaven.com/a/bark_willow_02) supplies the bark texture.
-- [Winter Evening](https://polyhaven.com/a/winter_evening) provides HDR environment lighting.
 
 The road surface, microtexture, ice and track maps are generated with `tools/aggregate.py` and `tools/road.py`. The following art was made with built-in OpenAI image generation. The prompt descriptions summarize the intended appearance.
 
 | File | Art direction |
 | --- | --- |
-| `assets/vista.png` | Wide winter alpine panorama with sharply defined snowy peaks, layers of mist and warm low sunlight. |
-| `assets/bough.png` | Single horizontal snow-laden evergreen bough on a transparent background, for the layered spruce branch meshes. |
 | `assets/shops.png` | Panoramic texture atlas of adjoining night storefronts, detailed glass interiors and illuminated signage. |
 | `assets/night.png` | Wide midnight skyline seen across a bay with layered Asian waterfront towers, cyan haze and magenta tower lighting. |
 | `assets/tower.png` | Six floors of a glass office building, with illuminated desks and blinds. |

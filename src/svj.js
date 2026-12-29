@@ -8,6 +8,33 @@ import {afterburner} from './boost'
 import {radial,PI,clamp} from './world'
 import {enabled} from './graphics'
 
+// Average normals only across shallow splits in the paint. Keep the actual
+// panel gaps, sharp shut lines, glass and lamp geometry intact.
+function softenPaint(geometry){
+  const {position,normal}=geometry.attributes
+  const shared=new Map(),key=new T.Vector3(),n=new T.Vector3(),sum=new T.Vector3()
+  const original=normal.clone()
+  for(let i=0;i<position.count;i++){
+    key.fromBufferAttribute(position,i).multiplyScalar(5000).round()
+    const id=(key.x*32768+key.y)*32768+key.z
+    const list=shared.get(id)
+    if(list)list.push(i)
+    else shared.set(id,[i])
+  }
+  for(const list of shared.values())if(list.length>1){
+    for(const i of list){
+      n.fromBufferAttribute(original,i)
+      sum.copy(n)
+      for(const j of list)if(j!==i){
+        key.fromBufferAttribute(original,j)
+        if(n.dot(key)>.63)sum.addScaledVector(key,.73)
+      }
+      sum.normalize()
+      normal.setXYZ(i,sum.x,sum.y,sum.z)
+    }
+  }
+}
+
 // SDC PERFORMANCE, CC BY 4.0. See the in-game credits and tools/prepare_car.py.
 export async function car(scene){
   const root=new T.Group(),body=new T.Group()
@@ -65,6 +92,7 @@ export async function car(scene){
     const mat=materials[raw]?raw:raw.replace(/\.?\d{3}$/,'')
     const wheel=wheels.find(w=>name.startsWith('spin'+w.id)||name.startsWith('brake'+w.id))
     const geometry=m.geometry.applyMatrix4(m.matrixWorld)
+    if(mat==='CARROSSERIE')softenPaint(geometry)
     const n=geometry.attributes.position.count,shade=new Uint8Array(n*3)
     for(let i=0;i<n;i++){
       const ao=occlusion[start+i]/255

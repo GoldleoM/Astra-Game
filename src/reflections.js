@@ -42,7 +42,7 @@ export function reflections(renderer,scene,player,tex){
     }
   }
   let lastNight=-1
-  return (moving,quality)=>{
+  const update=(moving,quality)=>{
     const size=[256,192,128,512][quality]
     const refresh=target.width!==size||lastNight!==fx.dark.value
     lastNight=fx.dark.value
@@ -69,4 +69,6 @@ export function reflections(renderer,scene,player,tex){
     renderer.setRenderTarget(null)
     renderer.shadowMap.autoUpdate=auto
   }
+  update.visible=visible
+  return update
 }

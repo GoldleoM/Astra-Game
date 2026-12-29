@@ -1,19 +1,20 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptSimplifier as opt} from 'meshoptimizer'
+import {MeshoptSimplifier as opt,MeshoptEncoder as enc} from 'meshoptimizer'
 import {tmpdir} from 'node:os'
 import fs from 'node:fs'
 globalThis.self=globalThis
 await opt.ready
+await enc.ready
 const chunks=[]
 // Source GLBs are the CC BY 4.0 originals linked in CREDITS.md.
 // Naming in the system temp directory follows the IDs in this table.
 const config={
   23:[4.89,[0,5,1,2,1,1,1,0,3,1,1,3,3,1,4,1,1,1,1,5,5,1,1,1,6,7]],
   26:[4.97,[1,0,2,4,3,8]],
-  2:[4.86,[0,3,2,1,6,1,5,5,3,3,3,4,1]]
+  30:[4.78,[3,4,0,1,5,1,6,6,2,3,5]]
 }
-for(const i of [23,26,2]){
+for(const i of [23,26,30]){
  const raw=fs.readFileSync(tmpdir()+'/astra-traffic-'+i+'.glb')
  const loader=new GLTFLoader()
  loader.register(p=>({name:'skipMaps',loadMaterial(n){
@@ -36,7 +37,7 @@ for(const i of [23,26,2]){
  for(const g of groups)box.union(g.box)
  const center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3())
  const [length,kinds]=config[i],scale=length/size.z
- for(const target of [116000,7200]){
+ for(const target of [450000,56000,7200]){
    const ratio=Math.min(1,target/groups.reduce((s,g)=>s+g.indices.length/3,0))
    const v=[],idx=[]
    groups.forEach(({indices,pos,norm},k)=>{
@@ -66,7 +67,9 @@ for(const i of [23,26,2]){
      }
      packed.writeUInt8(v[j+6],p+9)
    }
-   chunks.push(Buffer.from(new Uint32Array([v.length/7,idx.length]).buffer),packed,Buffer.from(new Uint32Array(idx).buffer))
+   const verts=enc.encodeVertexBuffer(packed,v.length/7,12)
+   const elements=enc.encodeIndexBuffer(new Uint8Array(new Uint32Array(idx).buffer),idx.length,4)
+   chunks.push(Buffer.from(new Uint32Array([v.length/7,idx.length,verts.length,elements.length]).buffer),verts,elements)
  }
 }
 fs.writeFileSync('assets/fleet.bin',Buffer.concat(chunks))
