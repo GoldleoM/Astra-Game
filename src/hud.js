@@ -97,12 +97,13 @@ function raceTiming(s,race){
     $('raceTime').textContent=clock(Math.max(0,time))
     $('raceLeft').textContent=Math.max(0,Math.ceil(lengthM-s.d))+' M LEFT'
     const countCars=field.length+1
-    $('raceGap').textContent=race.duel?.remote?.left?'RIVAL LEFT':time<=0?countCars+' DRIVERS':'P'+race.place+' / '+countCars
+    $('raceGap').textContent=time<=0?countCars+' DRIVERS':'P'+race.place+' / '+countCars
     $('raceBar').firstElementChild.style.transform='scaleX('+clamp(s.d/lengthM,0,1)+')'
     const markers=$('raceBar').children
     for(let i=1;i<markers.length;i++)markers[i].hidden=i>field.length
     for(const o of field){
       const marker=markers[o.slot+1]
+      marker.hidden=!!o.left
       marker.classList.toggle('best',!!o.isBest)
       marker.style.background=o.color
       marker.style.left=clamp(o.d/lengthM,0,1)*100+'%'

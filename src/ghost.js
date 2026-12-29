@@ -143,7 +143,7 @@ function replayCar(player,driver){
     const z=s.d-g.d
     // Stage replays in their own grid slots, then blend onto the recorded line.
     const grid=g.cpu?0:1-T.MathUtils.smoothstep(race.time,0,1.4)
-    const x=g.cpu?g.x:center(g.d)+T.MathUtils.lerp(g.x,lanes[g.slot]*3.6-9-fork(g.d),grid)
+    const x=g.cpu?g.x:center(g.d)+(g.live?g.x:T.MathUtils.lerp(g.x,lanes[g.slot]*3.6-9-fork(g.d),grid))
     root.position.set(x,g.y+.023,z)
     root.rotation.y=-g.yaw
     const range=root.position.distanceTo(camera.position)
@@ -182,7 +182,7 @@ export function ghostScene(scene,player){
     }
     start.place(s.d);finish.place(s.d,race.length)
     for(const driver of race.field){
-      const key=driver.friend?'online':driver.name
+      const key=driver.friend?'online'+driver.slot:driver.name
       if(!cache.has(key)){
         const car=replayCar(player,driver)
         scene.add(car.root)

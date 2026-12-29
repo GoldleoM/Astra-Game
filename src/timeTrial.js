@@ -62,11 +62,16 @@ export function timeTrial(){
     start(s,level=1,duel=null){
       race.phase='grid';race.time=-3;race.improved=false;race.place=1;race.standings=null
       race.previousBest=race.best;race.rank=0
+      if(duel?.live)s.x=duel.spawn
       recording=[pose(s,0)];interval=.05;previousD=0
       race.duel=duel
+      if(duel?.live){
+        cpus=[];ghost=null;race.field=duel.opponents
+        return
+      }
       if(duel){
-        ghost=duel.samples?playback(duel.samples):null
-        const other=ghost||duel.remote
+        ghost=playback(duel.samples)
+        const other=ghost
         Object.assign(other,{name:duel.name,friend:true,isBest:false,slot:0,color:'#64ffd2'})
         cpus=[];race.field=[other]
         return

@@ -21,6 +21,7 @@ import {timeTrial,clock} from './timeTrial'
 import {showroom,finishShot,gridShot,finishCuts,finishSpeed} from './showroom'
 import {ghostScene} from './ghost'
 import {friends} from './online'
+import {startingLineup} from './lineup'
 import {fork} from './streets'
 
 async function main(){
@@ -166,7 +167,7 @@ async function main(){
     if(finished)showStandings()
     $('lengthRow').hidden=finished
     $('resultHome').hidden=!finished
-    $('raceKicker').textContent=(race.duel?.live?'LIVE DUEL':race.duel?'FRIEND GHOST':'NEON HARBOR')+'   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
+    $('raceKicker').textContent=(race.duel?.live?'LIVE RACE':race.duel?'FRIEND GHOST':'NEON HARBOR')+'   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
     $('raceTitle').textContent=finished?placeName()+' place':'Street race'
     $('raceScore').hidden=!finished
     $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
@@ -175,7 +176,7 @@ async function main(){
     $('raceBack').textContent=finished?'Free drive':'Back'
     $('raceStart').focus({preventScroll:true})
   }
-  const placeName=()=>['','1st','2nd','3rd','4th','5th'][race.place]
+  const placeName=()=>['','1st','2nd','3rd','4th','5th','6th'][race.place]
   function showStandings(){
     const body=$('leaderboard').tBodies[0]
     body.replaceChildren()
@@ -208,15 +209,16 @@ async function main(){
     }
     $('raceInfo').textContent=message
     if(race.duel?.live){
-      const other=race.duel.remote
-      $('raceInfo').textContent=other.left?'Your opponent disconnected.':other.finish?'Both drivers finished.':'Waiting for '+other.name+' to finish…'
+      const remaining=race.field.filter(o=>!o.finished)
+      $('raceInfo').textContent=remaining.length?'Waiting for '+remaining.map(o=>o.name).join(', ')+'…':
+        race.field.some(o=>o.left)?'Race complete. Disconnected drivers are marked DNF.':'All drivers finished.'
     }
   }
   function refreshLive(){
     if(!race.duel?.live||race.phase!=='finished')return
-    const remote=race.duel.remote
-    race.standings=[{name:'YOU',player:true,finish:race.time},remote].sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity))
-    race.place=race.standings[0].player?1:2
+    const player={name:'YOU',player:true,finish:race.time,gridIndex:race.duel.gridIndex}
+    race.standings=[player,...race.field].sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||a.gridIndex-b.gridIndex)
+    race.place=race.standings.indexOf(player)+1
     $('raceTitle').textContent=placeName()+' place'
     $('photoFinish').querySelector('strong').textContent=placeName().toUpperCase()+' PLACE'
     if(!$('racePanel').hidden){showStandings();raceDetails()}
@@ -273,10 +275,11 @@ async function main(){
   const input=controls($('game'),{camera:cam,pause:back,reset,start:audio.start,prism:()=>prismBox.click(),pace})
   let pad={}
   $('startRace').onclick=raceMenu
+  const lineup=startingLineup(scene,player,camera,()=>{dirty=true})
   const openFriends=friends(race,duel=>{
     race.select(duel.distance);$('raceLength').value=String(duel.distance)
     lobby.close();restart(true,duel)
-  },raceMenu,refreshLive)
+  },raceMenu,refreshLive,lobby,lineup)
   $('friendButton').onclick=openFriends
   $('raceLength').onchange=()=>{race.select(+$('raceLength').value);raceDetails()}
   $('endless').onclick=()=>{lobby.close();freeDrive()}
@@ -415,16 +418,17 @@ async function main(){
     time+=visualDt
     surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
     arches(s.d,trippy,time,surge)
-    const tag=race.duel?.live?'LIVE DUEL':race.duel?'FRIEND GHOST':race.active?'GHOST RACE':route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
+    const tag=race.duel?.live?'LIVE RACE':race.duel?'FRIEND GHOST':race.active?'GHOST RACE':route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
     if(lobby.active)lobby.place(s,visualDt)
-    else if(race.phase==='grid')gridShot(camera,player,s,race.time)
+    else if(race.phase==='grid')gridShot(camera,player,s,race.time,race.duel?.live?player.root.position.x-s.x-fork(0):undefined)
     else if(race.phase==='finished'&&!reduced.matches)finishShot(camera,player,s,victory||end,finishSide,victory?finishCut:2)
     else cinema.place(s,now)
-    cars.show(s)
+    cars.show(s,lineup.active)
     showGhost(race,s,camera,visualDt)
+    if(lineup.active)lineup.place(s)
     post.motion(s,victory?realDt:visualDt)
     wake(s,player.root,visualDt,route===3,rh)
     tracks.update(s,camera,visualDt)
@@ -461,6 +465,11 @@ async function main(){
   draw(0)
   cinema.wake()
   $('loading').hidden=true
+  function followInvite(){
+    if(!race.active&&!lineup.active&&/^#join=R-[A-F0-9]{20}$/i.test(location.hash)){raceMenu();openFriends()}
+  }
+  addEventListener('hashchange',followInvite)
+  followInvite()
   if(location.search.includes('test')){
     window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,cinema,race,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
   }

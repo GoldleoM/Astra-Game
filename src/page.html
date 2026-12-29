@@ -43,7 +43,8 @@
 <div id="event"></div>
 <div id="raceHUD" hidden>
 <div id="raceClock"><strong id="raceTime"></strong><span id="raceLeft"></span><span id="raceGap"></span>
-<div id="raceBar"><i></i><b></b><b></b><b></b><b></b></div></div>
+<div id="raceBar"><i></i><b></b><b></b><b></b><b></b><b></b></div></div>
+<span id="ping" hidden></span>
 <div id="countdown" role="status" aria-live="polite"></div>
 </div>
 <div id="location"><canvas id="map" width="370" height="370"></canvas><div class="place"><b>Neon Harbor</b><span id="distance">0.00 KM</span></div></div>
@@ -59,25 +60,53 @@
 </div>
 <div id="overlay" hidden>
 <section id="online" hidden>
-<small>NEON HARBOR &nbsp; / &nbsp; <span id="onlineLength"></span></small>
-<h1>Race a friend</h1>
+<small>NEON HARBOR &nbsp; / &nbsp; <span id="onlineLength"></span><span id="roomPing" hidden></span></small>
+<h1 id="onlineTitle">Race a friend</h1>
 <form id="account" hidden>
+<button id="google" type="button">Continue with Google</button>
 <label>Email<input id="email" type="email" required autocomplete="email" maxlength="254"></label>
 <label>Password<input id="password" type="password" required minlength="8" placeholder="8+ characters" autocomplete="current-password"></label>
 <div class="pair"><button id="signIn" class="primary">Sign in</button><button id="register">Create account</button></div>
 <button id="recover" type="button">Reset password</button>
 </form>
 <div id="club" hidden>
-<label>Driver name<input id="driverName" maxlength="12" placeholder="2–12 characters" autocomplete="nickname"></label>
+<label id="driverRow">Driver name<input id="driverName" maxlength="12" placeholder="2–12 characters" autocomplete="nickname"></label>
+<div class="pair" id="onlineTabs"><button id="raceTab" aria-pressed="true">Race</button><button id="friendsTab" aria-pressed="false">Friends</button></div>
+<div id="social" hidden>
+<label>My friend ID<input id="friendId" readonly></label>
+<button id="copyId">Copy friend ID</button>
+<div class="pair"><input id="addId" aria-label="Friend ID" placeholder="Paste friend ID" maxlength="132" autocomplete="off" spellcheck="false"><button id="addFriend" class="primary">Add friend</button></div>
+<div id="friendList"></div>
+</div>
 <div id="inviteActions">
+<div id="received"></div>
 <div class="pair"><button id="host" class="primary">Host live race</button><button id="shareGhost">Share best ghost</button></div>
-<label>Invite code<input id="invite" placeholder="Paste a friend's code" maxlength="24" autocomplete="off" spellcheck="false"></label>
+<label>Invite<input id="invite" placeholder="Paste a code or room link" maxlength="512" autocomplete="off" spellcheck="false"></label>
 <button id="join">Join race or challenge ghost</button>
 <button id="revoke" hidden>Unshare my ghost</button>
 <button id="logout">Sign out</button>
 </div>
 <div id="ticket" hidden>
-<input id="myInvite" readonly aria-label="Your invite code"><button id="copy" class="primary">Copy invite code</button>
+<div id="roomPanel" hidden>
+<div class="roomHeading"><small id="seatCount"></small><b id="readyCount"></b></div>
+<div id="pads"></div>
+<div id="lobbyActions">
+<button id="openInvites">Invite drivers</button>
+<button id="readyUp" class="primary">Ready</button>
+<button id="startLive" class="primary" disabled>Start race</button>
+</div>
+</div>
+<div id="sharePanel">
+<div id="inviteDrawer" hidden>
+<button id="hideInvites">Back to lineup</button>
+<input id="roomUrl" readonly aria-label="Room link">
+<button id="copyUrl">Copy room link</button>
+<div id="roomFriends"></div>
+<small class="listTitle">IN THIS ROOM</small>
+<div id="roster"></div>
+</div>
+<div class="pair"><input id="myInvite" readonly aria-label="Your invite code"><button id="copy">Copy code</button></div>
+</div>
 <button id="cancelInvite">Done</button>
 </div>
 </div>

@@ -71,6 +71,7 @@ export function showroom(player,camera){
   canvas.addEventListener('lostpointercapture',()=>held=false)
   const aim=new T.Vector3()
   return {
+    get livery(){return {paint:saved.paint,glow:saved.glow}},
     get active(){return !root.hidden},
     get editing(){return !$('garage').hidden},
     open(){root.hidden=false;customize(false)},
@@ -97,14 +98,15 @@ export function showroom(player,camera){
 }
 
 // Reveal all five starting slots before settling into the selected driving view.
-export function gridShot(camera,player,s,t){
+export function gridShot(camera,player,s,t,liveCenter){
   if(reduced.matches)return
   const mix=1-T.MathUtils.smoothstep(t,-2.75,-.2)
   if(!mix)return
   player.root.visible=true
-  const distance=12*Math.max(1,1.44/camera.aspect)
-  const eye=new T.Vector3(player.root.position.x-Math.sin(s.yaw)*distance,5.1,Math.cos(s.yaw)*distance)
-  const target=new T.Vector3(player.root.position.x,.94,0)
+  const distance=(liveCenter==null?12:14.5)*Math.max(1,1.44/camera.aspect)
+  const x=liveCenter??player.root.position.x
+  const eye=new T.Vector3(x-Math.sin(s.yaw)*distance,5.1,Math.cos(s.yaw)*distance)
+  const target=new T.Vector3(x,.94,0)
   const rotation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(eye,target,camera.up))
   camera.position.lerp(eye,mix)
   camera.quaternion.slerp(rotation,mix)

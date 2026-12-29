@@ -317,12 +317,12 @@ export async function traffic(scene,probe){
       return c
     })
   }
-  function show(s){
+  function show(s,clear=false){
     for(const b of batches)b.count=0
     shadow.count=halo.count=0
     chase.show(s)
     sprint.show(s)
-    if(route===3)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
+    if(route===3&&!clear)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
       if(dist>318)continue
       const b=batches[3*c.model+(dist>32?2:dist>11?1:0)]

@@ -1,5 +1,14 @@
 {
-  "auth": {"providers": {"emailPassword": true}},
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Astra",
+        "supportEmail": "akshattakla@gmail.com",
+        "authorizedRedirectUris": ["https://astra-drive-goldleom.firebaseapp.com/__/auth/handler"]
+      }
+    }
+  },
   "database": {"rules": "database.rules.json"},
   "emulators": {
     "auth": {"port": 9099},
