@@ -47,7 +47,7 @@ export function controls(canvas,actions){
       lastPanel=null
       return
     }
-    const panel=$('overlay').hidden?($('garage').hidden?$('homeActions'):$('garage')):
+    const panel=!$('online').hidden?$('online'):$('overlay').hidden?($('garage').hidden?$('homeActions'):$('garage')):
       $('racePanel').hidden?$('mainPanel'):$('racePanel')
     const results=panel===$('racePanel')&&!$('resultHome').hidden
     const x=p.axes[0],y=p.axes[1]

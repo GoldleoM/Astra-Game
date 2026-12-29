@@ -97,6 +97,29 @@ export function engine(){
     throat=ctx.createBiquadFilter();throat.type='bandpass';throat.Q.value=3;throat.connect(out)
     intake=play(air,0,.83,true,throat)
   }
+  function countdown(number){
+    if(!out)return
+    const go=number===0,t=ctx.currentTime+.008
+    const beep=(hz,end,volume,hold,tail,type)=>{
+      const osc=ctx.createOscillator(),env=ctx.createGain()
+      osc.type=type
+      osc.frequency.setValueAtTime(hz,t)
+      osc.frequency.exponentialRampToValueAtTime(end,t+.075)
+      env.gain.setValueAtTime(0,t)
+      env.gain.linearRampToValueAtTime(volume,t+.006)
+      env.gain.setValueAtTime(volume*.77,t+hold)
+      env.gain.exponentialRampToValueAtTime(.0001,t+tail)
+      osc.connect(env);env.connect(out)
+      osc.start(t);osc.stop(t+tail)
+    }
+    if(go){
+      beep(1090,1140,.29,.32,.7,'triangle')
+      beep(168,53,.46,.05,.54,'sine')
+    }else{
+      beep(580,558,.32,.115,.23,'triangle')
+      beep(152,84,.23,.027,.15,'sine')
+    }
+  }
   // Trigger each accent from the rendered cut so dropped frames cannot make
   // the audio get ahead of the camera. All layers pass through the master.
   function finish(cut,side){
@@ -137,10 +160,11 @@ export function engine(){
     }
   }
   function update(s,mute,slow,weather=0,clap=0,finishing=false,levelScale=1){
-    if(!wind)return
+    if(!out)return
     const t=ctx.currentTime
     const ramp=(param,value,k=.052)=>param.setTargetAtTime(value,t,k)
     ramp(out.gain,mute?0:volume*levelScale,.018)
+    if(!wind)return
     const speed=Math.min(1,s.speed/72)
     const revs=Math.max(0,Math.min(1,(s.rpm-.12)/.855))
     // Blend the per-gear rev sweep with a continuous speed layer. Higher
@@ -198,5 +222,5 @@ export function engine(){
     ramp(loops[7].src.playbackRate,(.75+s.speed*.006)*slowPitch)
     ramp(wind.gain,s.speed*.0026+s.speed*s.speed*.000017)
   }
-  return {start,update,finish,get pitch(){return pitch},get lastHit(){return lastHit},get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
+  return {start,update,finish,countdown,get pitch(){return pitch},get lastHit(){return lastHit},get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
 }

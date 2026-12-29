@@ -58,6 +58,32 @@
 <button data-key="KeyW" aria-label="Accelerate">Gas</button></div></div>
 </div>
 <div id="overlay" hidden>
+<section id="online" hidden>
+<small>NEON HARBOR &nbsp; / &nbsp; <span id="onlineLength"></span></small>
+<h1>Race a friend</h1>
+<form id="account" hidden>
+<label>Email<input id="email" type="email" required autocomplete="email" maxlength="254"></label>
+<label>Password<input id="password" type="password" required minlength="8" placeholder="8+ characters" autocomplete="current-password"></label>
+<div class="pair"><button id="signIn" class="primary">Sign in</button><button id="register">Create account</button></div>
+<button id="recover" type="button">Reset password</button>
+</form>
+<div id="club" hidden>
+<label>Driver name<input id="driverName" maxlength="12" placeholder="2–12 characters" autocomplete="nickname"></label>
+<div id="inviteActions">
+<div class="pair"><button id="host" class="primary">Host live race</button><button id="shareGhost">Share best ghost</button></div>
+<label>Invite code<input id="invite" placeholder="Paste a friend's code" maxlength="24" autocomplete="off" spellcheck="false"></label>
+<button id="join">Join race or challenge ghost</button>
+<button id="revoke" hidden>Unshare my ghost</button>
+<button id="logout">Sign out</button>
+</div>
+<div id="ticket" hidden>
+<input id="myInvite" readonly aria-label="Your invite code"><button id="copy" class="primary">Copy invite code</button>
+<button id="cancelInvite">Done</button>
+</div>
+</div>
+<p id="onlineStatus" role="status"></p>
+<button id="onlineBack">Back</button>
+</section>
 <section id="racePanel" hidden>
 <small id="raceKicker">NEON HARBOR</small>
 <h1 id="raceTitle">Ghost Race</h1>
@@ -76,6 +102,7 @@
 <button id="raceBack">Back</button>
 <button id="resultHome" hidden>Main menu</button>
 </div>
+<button id="friendButton">Race a friend <small>ONLINE</small></button>
 </section>
 <section id="mainPanel">
 <small>ASTRA &nbsp; / &nbsp; ENDLESS DRIVE</small>

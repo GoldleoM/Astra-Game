@@ -88,7 +88,7 @@ function tach(s){
 }
 function raceTiming(s,race){
     const {time,field,length:lengthM}=race
-    const count=time<0?String(Math.ceil(-time)):time<.8?'GO!':''
+    const count=time< -3?'READY':time<0?String(Math.ceil(-time)):time<.8?'GO!':''
     if($('countdown').textContent!==count){
       $('countdown').textContent=count
       $('countdown').toggleAttribute('data-go',time>=0)
@@ -96,9 +96,11 @@ function raceTiming(s,race){
     }
     $('raceTime').textContent=clock(Math.max(0,time))
     $('raceLeft').textContent=Math.max(0,Math.ceil(lengthM-s.d))+' M LEFT'
-    $('raceGap').textContent=time<=0?'5 DRIVERS':'P'+race.place+' / 5'
+    const countCars=field.length+1
+    $('raceGap').textContent=race.duel?.remote?.left?'RIVAL LEFT':time<=0?countCars+' DRIVERS':'P'+race.place+' / '+countCars
     $('raceBar').firstElementChild.style.transform='scaleX('+clamp(s.d/lengthM,0,1)+')'
     const markers=$('raceBar').children
+    for(let i=1;i<markers.length;i++)markers[i].hidden=i>field.length
     for(const o of field){
       const marker=markers[o.slot+1]
       marker.classList.toggle('best',!!o.isBest)

@@ -103,6 +103,12 @@ try{
   await page.selectOption('#raceLength','6000')
   assert.equal(await page.evaluate(()=>testDrive.race.length),6000)
   await page.selectOption('#raceLength','4000')
+  await page.evaluate(()=>{
+    const {audio}=testDrive
+    const beep=audio.countdown
+    window.beeps=[]
+    audio.countdown=n=>{window.beeps.push(n);beep(n)}
+  })
   await page.click('#raceStart')
   await page.keyboard.down('w')
   await page.keyboard.down('Shift')
@@ -113,6 +119,7 @@ try{
     return s.d===0&&!s.chase.active&&!cars.chase.units.length&&testDrive.race.field.filter(c=>c.cpu).length===4
   }))
   await page.waitForFunction(()=>testDrive.s.d>50)
+  assert.deepEqual(await page.evaluate(()=>window.beeps),[3,2,1,0])
   assert.ok(await page.evaluate(()=>{
     const {s,race,cars}=testDrive
     return race.field.every(c=>c.speed>0)&&cars.fleet.length>=18&&!s.chase.active

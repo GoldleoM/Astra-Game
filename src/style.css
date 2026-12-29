@@ -129,6 +129,21 @@ select{background:#233348;padding:6px;border-radius:4px}
 }
 @media(max-width:374px){nav{gap:3px}nav button{width:30px;height:32px}.brand svg{display:none}}
 #racePanel{background:linear-gradient(146deg,#12314aeb,#081426f7 60%);border-top:3px solid #6af6ff}
+#racePanel.results #friendButton{display:none}
+#online{background:linear-gradient(142deg,#12314a,#091426 66%);border-top:3px solid #62f5ff}
+#online small,#onlineStatus{color:#8ceeff}
+#onlineStatus{line-height:1.4;font-size:15px;overflow-wrap:anywhere}
+#online input{user-select:text;-webkit-user-select:text;touch-action:auto;color:white;background:#070e20;border:1px solid #bddfff55;min-width:0;width:65%;padding:10px;border-radius:6px;font:16px Barlow}
+#online input::placeholder{color:#b2c4d7}
+#online label{padding:7px 0}
+#online #myInvite{width:100%;text-align:center;letter-spacing:1px}
+#online .pair{display:flex;gap:8px}
+#online button{justify-content:center}
+#online .primary{background:#61efff;color:#03192e}
+#online button:disabled{opacity:.5}
+#online #onlineBack,#online #logout,#online #recover{background:none;border-color:transparent;color:#bfdcf6;padding:8px}
+#online button:hover{border-color:white}
+@media(max-height:540px){#online{padding:12px 22px}#online h1{font-size:30px;margin:4px 0}#online button{margin-top:4px;padding:8px}#onlineStatus{margin:7px 0}}
 #racePanel small{color:#8aeaff;font:12px Barlow;letter-spacing:2.2px}
 #racePanel h1{font:clamp(34px,6vh,54px)/1 Heavy;margin:10px 0 20px}
 #raceInfo{line-height:1.45;color:#d6e5f4;margin:14px 0 21px}

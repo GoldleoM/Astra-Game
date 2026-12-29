@@ -18,6 +18,18 @@ The finish cuts from a trackside flyby to a slow-motion rear close-up and a fron
 
 Drift to charge nitro beyond 100%. The cyan reserve lets you bank up to 200% total. Passive recharge fills the first tank only.
 
+## Race a friend
+
+Choose **Start race**, select the distance and open **Race a friend**. Sign in with email and password, then choose a driver name. Solo play still works offline without an account.
+
+- **Share best ghost** publishes your fastest local recording for the selected distance. Your friend signs in and pastes the G- code. Sharing again replaces your last invite. **Unshare my ghost** revokes future access. Recipients can keep copies of recordings they already downloaded.
+- **Host live race** gives you an R- code valid for ten minutes. When a second driver joins, both get the same countdown. Stay on the page. The clock keeps running through a pause. Leaving or losing the connection can end your run.
+- Both modes are head-to-head. Remote rivals are non-contact and traffic is simulated locally. Live races use light traffic and send positions up to ten times per second. Times are reported by the clients and are intended for friendly competition. The four fastest solo recordings and paint choices stay in the current browser.
+
+Firebase Auth handles sign-in. Database records use driver names and account IDs, without email addresses. Treat invite codes as private. The realtime database stores the shared recording, lobby, latest pose and result. New rooms replace the previous hosted room. Deploy database rules separately from Hosting with `firebase deploy --only database`.
+
+Run `npm run web`, then start `firebase emulators:start --only auth,database --project demo-astra`. With the emulators running, use `node tools/friendRules.mjs` for authorization checks and `node tools/friends.mjs` for the two-browser race test. The latter uses port 4173 on loopback.
+
 ## Endless
 
 Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves.

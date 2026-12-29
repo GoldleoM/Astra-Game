@@ -1,0 +1,58 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "drivers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "name": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"},
+        "share": {".validate": "newData.isString() && newData.val().matches(/^[A-F0-9]{20}$/)"},
+        "room": {".validate": "newData.isString() && newData.val().matches(/^[A-F0-9]{20}$/)"},
+        "$other": {".validate": false}
+      }
+    },
+    "ghosts": {
+      "$code": {
+        ".read": "auth != null && data.exists() && root.child('drivers').child(data.child('owner').val()).child('share').val() === $code",
+        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid) || (!data.exists() && root.child('drivers').child(auth.uid).child('share').val() === $code && newData.child('owner').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['owner','name','distance','run'])",
+        "owner": {".validate": "newData.val() === auth.uid"},
+        "name": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"},
+        "distance": {".validate": "newData.val() === 4000 || newData.val() === 6000 || newData.val() === 8000 || newData.val() === 12000"},
+        "run": {".validate": "newData.isString() && newData.val().length <= 900000"},
+        "$other": {".validate": false}
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && data.exists() && (data.child('owner').val() === auth.uid || data.child('guest/uid').val() === auth.uid || (!data.child('guest').exists() && now < data.child('created').val()+600000))",
+        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid) || (!data.exists() && root.child('drivers').child(auth.uid).child('room').val() === $code && newData.child('owner').val() === auth.uid && !newData.child('guest').exists() && !newData.child('feed').exists()))",
+        ".validate": "newData.hasChildren(['owner','name','distance','created'])",
+        "owner": {".validate": "newData.val() === auth.uid"},
+        "name": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"},
+        "created": {".validate": "newData.isNumber() && newData.val() === now"},
+        "distance": {".validate": "newData.val() === 4000 || newData.val() === 6000 || newData.val() === 8000 || newData.val() === 12000"},
+        "guest": {
+          ".write": "auth != null && !data.exists() && data.parent().child('owner').val() !== auth.uid && now < data.parent().child('created').val()+600000 && root.child('drivers').child(data.parent().child('owner').val()).child('room').val() === $code",
+          ".validate": "newData.hasChildren(['uid','name','joined'])",
+          "uid": {".validate": "newData.val() === auth.uid"},
+          "name": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,12}$/)"},
+          "joined": {".validate": "newData.isNumber() && newData.val() === now"},
+          "$other": {".validate": false}
+        },
+        "feed": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && !data.child('finish').exists() && !data.child('left').exists() && now < data.parent().parent().child('guest/joined').val()+1800000 && (data.parent().parent().child('owner').val() === $uid || data.parent().parent().child('guest/uid').val() === $uid)",
+            ".validate": "newData.hasChild('pose') || newData.hasChild('left')",
+            "pose": {".validate": "newData.isString() && newData.val().length <= 200"},
+            "finish": {".validate": "newData.isNumber() && newData.val()>0 && newData.val() <= 1800 && now >= root.child('rooms').child($code).child('guest/joined').val()+4000"},
+            "left": {".validate": "newData.val() === true"},
+            "$other": {".validate": false}
+          }
+        },
+        "$other": {".validate": false}
+      }
+    }
+  }
+}

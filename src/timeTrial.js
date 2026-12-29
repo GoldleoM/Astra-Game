@@ -12,10 +12,10 @@ export function clock(t){
 function pose(s,t,d=s.d){
   return [ms(t),ms(d),ms(s.x),ms(s.yaw),ms(s.groundY+s.alt+s.heave),ms(s.roll),ms(s.bodyPitch),ms(s.steerAngle),Number(!!s.boosting)]
 }
-function valid(samples,lengthM){
+export function valid(samples,lengthM){
   return Array.isArray(samples)&&samples.length>=2&&samples.length<=maxSamples+1&&
     samples.every((p,i)=>Array.isArray(p)&&p.length===9&&p.every(Number.isSafeInteger)&&
-      (i?p[0]>samples[i-1][0]:p[0]===0&&p[1]===0)&&p[1]<=ms(lengthM)&&Math.abs(p[2])<100000)&&
+      (i?p[0]>samples[i-1][0]:p[0]===0&&p[1]===0)&&p[1]>=-500000&&p[1]<=ms(lengthM)&&Math.abs(p[2])<100000)&&
     samples.at(-1)[1]===ms(lengthM)
 }
 function playback(samples){
@@ -46,6 +46,7 @@ export function timeTrial(){
     get best(){return times().runs[0]?.at(-1)[0]/1000||null},
     get count(){return times().runs.length},
     get ghost(){return ghost},
+    get fastest(){return times().runs[0]},
     get temporary(){return times().temporary},
     select(length){
       if(race.active||!lengths.includes(length))return
@@ -58,10 +59,18 @@ export function timeTrial(){
       }catch{}
       memory.set(length,{runs,temporary:false})
     },
-    start(s,level=1){
+    start(s,level=1,duel=null){
       race.phase='grid';race.time=-3;race.improved=false;race.place=1;race.standings=null
       race.previousBest=race.best;race.rank=0
       recording=[pose(s,0)];interval=.05;previousD=0
+      race.duel=duel
+      if(duel){
+        ghost=duel.samples?playback(duel.samples):null
+        const other=ghost||duel.remote
+        Object.assign(other,{name:duel.name,friend:true,isBest:false,slot:0,color:'#64ffd2'})
+        cpus=[];race.field=[other]
+        return
+      }
       const {runs}=times()
       ghost=runs.length?playback(runs[0]):null
       cpus=[]
@@ -70,6 +79,7 @@ export function timeTrial(){
       race.field=ghost?[ghost,...cpus]:cpus
     },
     leave(){
+      race.duel?.close?.();race.duel=null
       race.phase='free';recording=null;ghost=null;cpus=[];race.field=[]
     },
     ready(dt){
@@ -115,7 +125,7 @@ export function timeTrial(){
       ghost?.update(race.time)
       race.place=1
       for(const o of race.field){
-        if(race.phase==='finished'?o.finish<race.time:o.finished||o.d>s.d)race.place++
+        if(!o.left&&(race.phase==='finished'?o.finish<race.time:o.finished||o.d>s.d))race.place++
       }
     }
   }

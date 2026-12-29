@@ -106,16 +106,16 @@ function replayCar(player,driver){
         }`
     })
   }
-  const paint=driver.isBest?hologram(1.55):player.orange.clone()
-  if(!driver.isBest){
+  const paint=driver.cpu?player.orange.clone():hologram(1.55)
+  if(driver.cpu){
     paint.color.set(driver.color)
     paint.onBeforeCompile=player.orange.onBeforeCompile
     paint.customProgramCacheKey=player.orange.customProgramCacheKey
   }
-  const dark=driver.isBest&&hologram(.29),lamp=driver.isBest&&hologram(4)
+  const dark=!driver.cpu&&hologram(.29),lamp=!driver.cpu&&hologram(4)
   const details=[]
   for(const {geometry,mat,hub,caliper,finish} of player.replayParts){
-    const material=mat==='CARROSSERIE'?paint:!driver.isBest?finish:mat==='GlassRedLights'?lamp:dark
+    const material=mat==='CARROSSERIE'?paint:driver.cpu?finish:mat==='GlassRedLights'?lamp:dark
     const part=new T.Mesh(geometry,material)
     const parent=hub<0?body:caliper?hubs[hub].hub:hubs[hub].spin
     parent.add(part)
@@ -130,10 +130,16 @@ function replayCar(player,driver){
     g.fillStyle=driver.color;g.fillRect(0,74,384,4)
     g.beginPath();g.moveTo(174,78);g.lineTo(210,78);g.lineTo(192,96);g.fill()
     if(driver.isBest)g.fillStyle='#031528'
-    g.textAlign='center';g.font='italic 900 43px Arial';g.fillText(driver.name,192,55)
+    g.textAlign='center';g.font='italic 900 43px Arial';g.fillText(driver.name,192,55,364)
   })}))
   tag.position.y=1.85;root.add(tag)
   return {root,place(g,s,camera,race,dt){
+    if(g.friend&&root.name!==g.name){
+      const tex=tag.material.map,ctx=tex.image.getContext('2d')
+      ctx.fillStyle='#031528';ctx.fillRect(0,0,384,74)
+      ctx.fillStyle=g.color;ctx.fillText(g.name,192,55,364)
+      tex.needsUpdate=true;root.name=g.name
+    }
     const z=s.d-g.d
     // Stage replays in their own grid slots, then blend onto the recorded line.
     const grid=g.cpu?0:1-T.MathUtils.smoothstep(race.time,0,1.4)
@@ -176,12 +182,13 @@ export function ghostScene(scene,player){
     }
     start.place(s.d);finish.place(s.d,race.length)
     for(const driver of race.field){
-      if(!cache.has(driver.name)){
+      const key=driver.friend?'online':driver.name
+      if(!cache.has(key)){
         const car=replayCar(player,driver)
         scene.add(car.root)
-        cache.set(driver.name,car)
+        cache.set(key,car)
       }
-      cache.get(driver.name).place(driver,s,camera,race,dt)
+      cache.get(key).place(driver,s,camera,race,dt)
     }
   }
 }

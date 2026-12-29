@@ -20,6 +20,7 @@ import {hud,effects,$} from './hud'
 import {timeTrial,clock} from './timeTrial'
 import {showroom,finishShot,gridShot,finishCuts,finishSpeed} from './showroom'
 import {ghostScene} from './ghost'
+import {friends} from './online'
 import {fork} from './streets'
 
 async function main(){
@@ -41,6 +42,7 @@ async function main(){
   const lobby=showroom(player,camera)
   race.select(+$('raceLength').value)
   let victory=0,finishSide=1,finishCut=-1
+  let nextBeep=3
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   $('traffic').onchange=()=>{
     if(race.active&&+$('traffic').value<18)$('traffic').value='18'
@@ -135,13 +137,16 @@ async function main(){
     paused=open;keys.clear();phone.stop()
     $('installTip').hidden=true
     $('overlay').hidden=!open
+    $('online').hidden=true
     $('mainPanel').hidden=false;$('racePanel').hidden=true
-    $('mainMenu').hidden=$('reset').hidden=lobby.active
+    $('mainMenu').hidden=lobby.active
+    $('reset').hidden=lobby.active||!!race.duel?.live
     $('resume').firstChild.textContent=lobby.active?'Back to menu ':'Resume drive '
     $('raceOption').hidden=race.active||lobby.active;$('raceExit').hidden=!race.active
     $('reset').firstChild.textContent=race.active?'Restart race ':'Restart drive '
     $('difficulty').disabled=$('pace').disabled=race.active
-    $('title').textContent=tune?'Graphics':lobby.active?'Settings':'Paused'
+    $('traffic').disabled=!!race.duel?.live
+    $('title').textContent=tune?'Graphics':lobby.active?'Settings':race.duel?.live?'Clock running':'Paused'
     $('options').hidden=!tune;$('controls').hidden=tune
     if(open){audio.update(s,true,1);input.stop();$('mainPanel').scrollTop=0}
     else document.activeElement?.blur()
@@ -161,12 +166,12 @@ async function main(){
     if(finished)showStandings()
     $('lengthRow').hidden=finished
     $('resultHome').hidden=!finished
-    $('raceKicker').textContent='NEON HARBOR   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
+    $('raceKicker').textContent=(race.duel?.live?'LIVE DUEL':race.duel?'FRIEND GHOST':'NEON HARBOR')+'   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
     $('raceTitle').textContent=finished?placeName()+' place':'Street race'
     $('raceScore').hidden=!finished
     $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
     raceDetails()
-    $('raceStart').firstElementChild.textContent=finished?'Race again':'Start race'
+    $('raceStart').firstElementChild.textContent=race.duel?.live?'Race a friend':finished?'Race again':'Start race'
     $('raceBack').textContent=finished?'Free drive':'Back'
     $('raceStart').focus({preventScroll:true})
   }
@@ -184,7 +189,7 @@ async function main(){
       const car=row.insertCell()
       car.style.setProperty('--paint',driver.color||'#'+player.orange.color.getHexString())
       car.innerHTML='<svg aria-hidden="true" viewBox="0 0 100 30"><path fill="var(--paint)" stroke="#ffffff75" d="M2 21 5 11 18 10 37 4 55 4 77 13 94 17 99 23 95 25H5Z"/><path fill="#0a1724" d="M30 11 39 6H54L69 13Z"/><g fill="#061125" stroke="#8b9eb0" stroke-width="2"><circle cx="21" cy="22" r="7"/><circle cx="78" cy="22" r="7"/></g></svg><span>Aventador </span>SVJ'
-      row.insertCell().textContent=driver.finish==null?'DNF':clock(driver.finish)
+      row.insertCell().textContent=driver.finish==null&&race.duel?.live&&!driver.left?'Racing':driver.finish==null?'DNF':clock(driver.finish)
       const gap=Math.round(driver.finish*1000)-Math.round(leader*1000)
       row.insertCell().textContent=!i||driver.finish==null?'—':'+'+(gap/1000).toFixed(3)
     }
@@ -202,6 +207,19 @@ async function main(){
       message+='Light traffic or higher. No police.'
     }
     $('raceInfo').textContent=message
+    if(race.duel?.live){
+      const other=race.duel.remote
+      $('raceInfo').textContent=other.left?'Your opponent disconnected.':other.finish?'Both drivers finished.':'Waiting for '+other.name+' to finish…'
+    }
+  }
+  function refreshLive(){
+    if(!race.duel?.live||race.phase!=='finished')return
+    const remote=race.duel.remote
+    race.standings=[{name:'YOU',player:true,finish:race.time},remote].sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity))
+    race.place=race.standings[0].player?1:2
+    $('raceTitle').textContent=placeName()+' place'
+    $('photoFinish').querySelector('strong').textContent=placeName().toUpperCase()+' PLACE'
+    if(!$('racePanel').hidden){showStandings();raceDetails()}
   }
   function home(){
     race.leave();lobby.open();restart(false)
@@ -212,14 +230,15 @@ async function main(){
     race.leave()
     reset()
   }
-  function reset(){restart(race.active)}
-  function restart(racing){
+  function reset(){if(!race.duel?.live)restart(race.active,race.duel)}
+  function restart(racing,duel=null){
     victory=0;$('photoFinish').hidden=true
-    fallen.clear();input.center();input.stop();cars.reset(Math.max(racing?18:0,+$('traffic').value))
+    fallen.clear();input.center();input.stop();cars.reset(duel?.live?18:Math.max(racing?18:0,+$('traffic').value))
     document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
     Object.assign(s,initial(),{pace:racing?0:+$('pace').value,snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity,chase:cars.chase.state,sprint:cars.sprint.state})
     if(racing){
-      race.start(s,+$('difficulty').value)
+      nextBeep=3
+      race.start(s,+$('difficulty').value,duel)
       cars.step(s,0,true)
     }
     $('hud').hidden=lobby.active
@@ -243,6 +262,7 @@ async function main(){
   }
   const cam=()=>{mode=(mode+1)%3;post.reset()}
   function back(){
+    if(!$('online').hidden){$('onlineBack').click();return}
     if(victory){raceMenu();return}
     if(lobby.active&&!paused){
       if(lobby.editing)$('applyPaint').click()
@@ -253,12 +273,20 @@ async function main(){
   const input=controls($('game'),{camera:cam,pause:back,reset,start:audio.start,prism:()=>prismBox.click(),pace})
   let pad={}
   $('startRace').onclick=raceMenu
+  const openFriends=friends(race,duel=>{
+    race.select(duel.distance);$('raceLength').value=String(duel.distance)
+    lobby.close();restart(true,duel)
+  },raceMenu,refreshLive)
+  $('friendButton').onclick=openFriends
   $('raceLength').onchange=()=>{race.select(+$('raceLength').value);raceDetails()}
   $('endless').onclick=()=>{lobby.close();freeDrive()}
   $('mainMenu').onclick=$('resultHome').onclick=home
   $('homeSettings').onclick=()=>menu(true)
   $('raceOption').onclick=$('ghostButton').onclick=raceMenu
-  $('raceStart').onclick=()=>{lobby.close();restart(true)}
+  $('raceStart').onclick=()=>{
+    if(race.duel?.live){home();raceMenu();openFriends();return}
+    lobby.close();restart(true,race.duel)
+  }
   $('raceExit').onclick=freeDrive
   $('raceBack').onclick=()=>menu(false)
   $('audio').onclick=toggleSound
@@ -274,6 +302,7 @@ async function main(){
     b.onlostpointercapture=b.onpointercancel=b.onpointerup=up
   })
   addEventListener('keydown',e=>{
+    if(!$('online').hidden){if(e.code==='Escape')back();return}
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','F3'].includes(e.code))e.preventDefault()
     if(e.repeat)return
@@ -295,7 +324,7 @@ async function main(){
     }
     switch(e.code){
       case 'KeyF':if(!race.active)raceMenu();break
-      case 'KeyP':case 'Escape':menu(!paused);break
+      case 'KeyP':case 'Escape':back();break
       case 'KeyG':if($('racePanel').hidden)menu(!paused||$('options').hidden,true);break
       case 'KeyC':cam();break
       case 'KeyV':input.center();break
@@ -325,12 +354,27 @@ async function main(){
       cars.step(s,dt,true,true)
     }
     const n=Math.max(1,Math.ceil(dt*180))
+    if(race.duel?.live&&race.phase!=='finished'){
+      race.time=Math.max(race.phase==='grid'?-Infinity:race.time,race.duel.elapsed()-dt)
+      if(race.phase==='grid'&&race.time>=0)race.phase='running'
+    }
     for(let i=0;i<n&&!lobby.active&&!victory;i++){
       const step=race.ready(dt/n)
       if(!step)continue
       advance(s,keys,step,pad)
       cars.step(s,step,race.active,false,race.field)
       if(race.active)race.step(s,step,cars.fleet)
+    }
+    if(race.duel?.live){
+      race.duel.tick(s)
+      if(race.phase==='finished'&&!victory&&!paused)refreshLive()
+    }
+    if(!paused&&race.active&&nextBeep>=0){
+      const cue=Math.max(0,Math.ceil(-race.time))
+      if(cue<=nextBeep){
+        if(!mute&&race.time<.8)audio.countdown(cue)
+        nextBeep=cue-1
+      }
     }
     if(!victory&&race.phase==='finished'&&!paused){
       finishSide=s.x<Math.sign(s.x)*fork(s.d)?1:-1
@@ -371,7 +415,7 @@ async function main(){
     time+=visualDt
     surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
     arches(s.d,trippy,time,surge)
-    const tag=race.active?'GHOST RACE':route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
+    const tag=race.duel?.live?'LIVE DUEL':race.duel?'FRIEND GHOST':race.active?'GHOST RACE':route===3?(trippy?'PRISM RUN':'NIGHT RUN'):'ALPINE RALLY'
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
