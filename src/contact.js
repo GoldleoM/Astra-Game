@@ -1,7 +1,7 @@
 // Planar rigid bodies. Positive yaw rotates the nose towards increasing x.
 // The normal impulse uses each body's effective mass at the contact point.
 import {clamp,center} from './world'
-export function resolveContact(s,c){
+export function resolveContact(s,c,ma=1620){
   const x=center(s.d)+s.x-c.x,z=s.d-c.d
   if(Math.abs(x)>5.5||Math.abs(z)>5.5)return
   const a=Math.sin(s.yaw),b=Math.cos(s.yaw)
@@ -22,7 +22,7 @@ export function resolveContact(s,c){
   const na=extA(nx,nz),nb=extB(nx,nz)
   const ax=tx*(mid-along)-nx*na,az=tz*(mid-along)-nz*na
   const bx=tx*mid+nx*nb,bz=tz*mid+nz*nb
-  const ma=1620,mb=c.mass,ia=2480,ib=mb*1.78
+  const mb=c.mass,ia=ma*(2480/1620),ib=mb*1.78
   const correction=Math.max(0,depth-.007)*.62
   const move=correction*mb/(ma+mb)
   const old=center(s.d)
@@ -60,4 +60,43 @@ export function resolveContact(s,c){
     if(c.dir<0||closing>9)c.goal=clamp(Math.round(c.lane)-c.dir*Math.sign(nx||1),0,5)
     return true
   }
+}
+
+// Express an NPC's velocity in its body frame for the same two-body solver.
+// Keep third-party impacts separate from driver rumble and collision counts.
+export function patrolContact(unit,other){
+  if(Math.abs(unit.d-other.d)>5.5||Math.abs(unit.x-other.x)>5.5)return false
+  const yaw=unit.angle+unit.rotation,sin=Math.sin(yaw),cos=Math.cos(yaw)
+  const vx=unit.speed*Math.sin(unit.angle)+unit.vx
+  const vd=unit.speed*Math.cos(unit.angle)+unit.vd
+  const body={d:unit.d,x:unit.x-center(unit.d),yaw,omega:unit.yawRate,
+    forward:vx*sin+vd*cos,sideSpeed:vx*cos-vd*sin,
+    rollRate:0,pitchRate:0,hit:0,crashPulse:0}
+  const hit=resolveContact(body,other,unit.mass)
+  unit.offset+=body.x+center(unit.d)-unit.x
+  unit.d=body.d;unit.x=body.x+center(body.d)
+  if(!hit)return false
+  unit.speed=Math.max(0,body.forward)
+  unit.vx=body.forward*sin+body.sideSpeed*cos-unit.speed*Math.sin(unit.angle)
+  unit.vd=body.forward*cos-body.sideSpeed*sin-unit.speed*Math.cos(unit.angle)
+  unit.yawRate=body.omega
+  unit.contact=.21+body.hit*.76
+  unit.dive=clamp(body.pitchRate*.17,-.038,.038)
+  return true
+}
+
+// Lateral motion in metres. Ease off the steering as the remaining offset
+// approaches the stopping distance. Limit both lateral grip and its rate of change.
+export function steerAcross(c,error,urgent,dt){
+  const grip=urgent?7.4:c.fast?4.9:3.25
+  const jerk=urgent?31:14
+  const speed=Math.min(c.speed*.24,urgent?3.85:c.fast?3.15:2.38)
+  const target=clamp(error*(urgent?3.2:2.35),-speed,speed)
+  const accel=clamp((target-c.crossSpeed)*6.7,-grip,grip)
+  c.crossAccel+=clamp(accel-c.crossAccel,-jerk*dt,jerk*dt)
+  c.crossSpeed=clamp(c.crossSpeed+c.crossAccel*dt,-c.speed*.28,c.speed*.28)
+  if(Math.abs(error)<.009&&Math.abs(c.crossSpeed)<.035){
+    c.crossSpeed=c.crossAccel=0
+  }
+  return c.crossSpeed
 }

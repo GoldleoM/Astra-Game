@@ -2,7 +2,7 @@ import * as T from 'three'
 import binary from '../assets/fleet.bin'
 import {MeshoptDecoder} from 'meshoptimizer/decoder'
 import {pursuit} from './pursuit'
-import {resolveContact} from './contact'
+import {resolveContact,steerAcross} from './contact'
 import {fx} from './graphics'
 import {route,center,clamp,radial} from './world'
 import {fork,tangent} from './streets'
@@ -183,7 +183,8 @@ export async function traffic(scene,probe){
       if(Math.abs(delta)<13||fleet.some(o=>o.dir===dir&&Math.abs(o.d-d)<13&&Math.abs(o.lane-lane)<1))continue
       const model=fast?2:Math.floor(random()*3)
       fleet.push({id:id++,model,dir,d,lane,goal:lane,fast,target,speed:target,color:palette[Math.floor(random()*palette.length)],timer:1+random()*4,contact:0,brake:0,
-        mass:[1520,2110,1740][model],vx:0,vd:0,offset:0,spin:0,rotation:0,yawRate:0,steer:0,dive:0,roll:0})
+        mass:[1520,2110,1740][model],vx:0,vd:0,offset:0,spin:0,rotation:0,yawRate:0,steer:0,dive:0,roll:0,
+        crossSpeed:0,crossAccel:0,reaction:1.62+.45*random()})
       return
     }
   }
@@ -219,7 +220,7 @@ export async function traffic(scene,probe){
       }
       const ttc=(Math.abs(ahead)-4.9)/Math.max(.01,Math.sign(ahead)*relative)
       const crossing=Math.abs(ahead)<9&&Math.abs(predicted)>.43&&Math.abs(future-c.lane)<Math.abs(playerLane-c.lane)
-      const danger=inPath(c.lane)&&((ttc>0&&ttc<1.64&&Math.abs(relative)>5)||crossing)
+      const danger=inPath(c.lane)&&((ttc>0&&ttc<c.reaction&&Math.abs(relative)>5)||crossing)
       c.panic=Math.max(0,(c.panic||0)-dt)
       const emergency=approaching&&(relative>6||s.braking>.46||Math.abs(predicted)>.38)
       const unsafe=lane=>inPath(lane)&&Math.abs(ahead)<Math.max(18,Math.abs(relative)*1.95+8)
@@ -232,8 +233,8 @@ export async function traffic(scene,probe){
       const follow=6+c.speed*(c.fast?.55:1.15)
       // A collision course overrides the normal lane-change cooldown. Reserve
       // a lane only if the other vehicles will clear it during the maneuver.
-      if(danger&&!c.contact&&!c.panic){
-        c.panic=.83;c.timer=3
+      if(danger&&!c.contact&&!c.panic&&unsafe(c.goal)){
+        c.panic=1.42;c.timer=3
         const first=future>=c.lane?-1:1
         for(const side of [first,-first]){
           const lane=Math.round(c.lane)+side
@@ -255,9 +256,8 @@ export async function traffic(scene,probe){
         }
         c.timer=(yielding||emergency)?5.45:c.fast?1.7+random()*3:4+random()*7
       }
-      const rate=c.panic?1.88:emergency?1.36:yielding?1.04:c.fast?1.24:.55
-      const turn=clamp((c.goal-c.lane)*(c.panic?5.7:4),-rate,rate)*Math.min(1,c.speed/5)
-      c.lane=Math.abs(c.goal-c.lane)<.006?c.goal:c.lane+turn*dt
+      const turn=steerAcross(c,3.6*(c.goal-c.lane),c.panic||emergency||yielding,dt)
+      c.lane=Math.abs(c.goal-c.lane)<.003&&!turn?c.goal:c.lane+turn*dt/3.6
       const room=Math.max(0,gap-5)
       const safe=Math.sqrt(lead*lead+15*room)
       const desired=Math.min(c.target+(yielding?3:0),safe,Math.max(0,lead+(gap-follow)*.68))
@@ -266,11 +266,11 @@ export async function traffic(scene,probe){
       c.speed=Math.max(0,c.speed+dt*delta)
       c.brake=delta< -1.3?1:Math.max(0,c.brake-3*dt)
       const heading=tangent(d,-dir),bend=(tangent(d+3,-dir)-tangent(d-3,-dir))/6
-      c.angle=heading+Math.atan(3.6*turn/Math.max(c.speed,14))
-      c.steer+=(clamp(dir*bend*2.84+turn*.095,-.34,.34)-c.steer)*dt*7
+      c.angle=heading+Math.atan(turn/Math.max(c.speed,7))
+      c.steer+=(clamp(dir*bend*2.84+c.crossAccel*2.84/Math.max(80,c.speed*c.speed),-.34,.34)-c.steer)*dt*7
       c.spin=(c.spin-dt*c.speed/axles[c.model][2])%(2*Math.PI)
       c.dive+=(-delta*.0017-c.dive)*dt*8
-      c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02+turn*.019,-.052,.052)-c.roll)*dt*7
+      c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02+c.crossAccel*.004,-.052,.052)-c.roll)*dt*7
       c.yawRate-=dt*(c.rotation*(c.contact?1:14)+c.yawRate*(c.contact?1.8:6))
       c.rotation+=c.yawRate*dt
       c.vx*=Math.exp(-dt*3.8);c.vd*=Math.exp(-dt*3.8)

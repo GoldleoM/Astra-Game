@@ -53,7 +53,7 @@ function cycleBank(ctx,b,bank){
 export function engine(){
   let ctx,out,filter,buffers,wind,intake,throat,rumble,rain,volume=1
   let skidLoop,patrol,blast,boosted=false,lastBlast=-1
-  let lastHit=-1,lastForce=0,pitch=0
+  let lastHit=-1,lastForce=0,pitch=0,lastPatrolHit=-1
   const loops=[]
   function play(buffer,volume=1,rate=1,repeat=false,bus=out){
     const src=ctx.createBufferSource(),gain=ctx.createGain()
@@ -123,6 +123,13 @@ export function engine(){
     if(!s.boosting&&boosted&&blast)ramp(blast.gain,0,.14)
     boosted=s.boosting
     const chase=s.chase
+    if(chase?.impact){
+      if(!mute&&t-lastPatrolHit>.36){
+        play(buffers[9],chase.impact*.94,.84+Math.random()*.17)
+        lastPatrolHit=t
+      }
+      chase.impact=0
+    }
     const proximity=chase?.active?1/(1+(chase.distance/44)**1.7):0
     ramp(patrol.gain,proximity*.63,.14)
     ramp(patrol.pan,chase?.pan||0,.1)

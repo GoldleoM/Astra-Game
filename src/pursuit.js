@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {center,clamp,radial} from './world'
 import {fork,tangent,medianOpen} from './streets'
-import {resolveContact} from './contact'
+import {resolveContact,patrolContact,steerAcross} from './contact'
 
 const required=3,escapeGap=100,escapeSeconds=3
 function equipment(scene){
@@ -48,10 +48,10 @@ function equipment(scene){
 export function pursuit(scene){
   const units=[],bars=[equipment(scene),equipment(scene)]
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  const state={units,required,escapeGap,escapeSeconds}
+  const state={units,required,escapeGap,escapeSeconds,bustRadius:10,bustSeconds:3}
   function reset(){
     units.length=0
-    Object.assign(state,{active:false,hits:0,time:0,escape:0,pinned:0,notice:0,result:'',distance:0,closing:0,pan:0})
+    Object.assign(state,{active:false,hits:0,time:0,escape:0,pinned:0,notice:0,result:'',distance:0,closing:0,pan:0,impact:0})
   }
   reset()
   function hit(s,c){
@@ -66,7 +66,7 @@ export function pursuit(scene){
       const offset=clamp(s.x-side*fork(s.d)+(i?3.6:-1.8),-9,9)
       units.push({model:1,dir:1,color:new T.Color(0x080e17),mass:2110,d,side,offset,
         x:center(d)+side*fork(d)+offset,speed:clamp(s.forward+9,20,48),angle:tangent(d,side),
-        rotation:0,yawRate:0,vx:0,vd:0,spin:0,brake:0,steer:0,dive:0,roll:0,contact:0,lane:2})
+        rotation:0,yawRate:0,vx:0,vd:0,spin:0,brake:0,steer:0,dive:0,roll:0,contact:0,lane:2,crossSpeed:0,crossAccel:0})
     }
   }
   function step(s,dt,fleet){
@@ -96,12 +96,12 @@ export function pursuit(scene){
           target=pass
         else desired=Math.min(desired,Math.max(0,o.dir*o.speed+(lead-9)*.8))
       }
-      const turn=clamp((target-c.offset)*2,-6.4,6.4)
+      const turn=steerAcross(c,target-c.offset,true,dt)
       const accel=clamp(((c.contact?0:desired)-c.speed)*2,-19,9.5)
       c.speed=Math.max(0,c.speed+accel*dt)
       c.brake=accel< -2?1:0;c.dive+=(-accel*.0015-c.dive)*dt*6
       c.angle=tangent(c.d,c.side)+Math.atan2(turn,Math.max(c.speed,14))
-      c.steer=turn*.033;c.roll=turn*.004
+      c.steer=c.crossAccel*2.84/Math.max(80,c.speed*c.speed);c.roll=c.crossAccel*.004
       c.spin=(c.spin-dt*c.speed/.354)%(2*Math.PI)
       c.yawRate-=dt*(c.rotation*11+c.yawRate*5)
       c.rotation+=c.yawRate*dt
@@ -109,6 +109,13 @@ export function pursuit(scene){
       c.offset+=(turn+c.vx)*dt
       c.d+=dt*(c.speed*Math.cos(c.angle)+c.vd)
       c.x=center(c.d)+c.side*fork(c.d)+c.offset
+      for(const other of fleet){
+        if(patrolContact(c,other)){
+          const distance=Math.hypot(c.x-center(s.d)-s.x,s.d-c.d)
+          state.impact=Math.max(state.impact,c.contact/(1+distance/16))
+        }
+      }
+      if(i)patrolContact(c,units[0])
       resolveContact(s,c)
       const dx=c.x-center(s.d)-s.x,dist=Math.hypot(dx,s.d-c.d)
       gap=Math.min(gap,s.d-c.d)
@@ -118,9 +125,9 @@ export function pursuit(scene){
       }
     }
     state.escape=gap>=escapeGap?state.escape+dt:0
-    state.pinned=s.speed<2.5&&state.distance<11?state.pinned+dt:0
-    if(state.escape>=escapeSeconds||state.pinned>=4){
-      const caught=state.pinned>=4
+    state.pinned=state.distance<=state.bustRadius?state.pinned+dt:0
+    if(state.escape>=escapeSeconds||state.pinned+1e-8>=state.bustSeconds){
+      const caught=state.pinned+1e-8>=state.bustSeconds
       reset()
       state.notice=3.4;state.result=caught?'BUSTED':'ESCAPED'
     }

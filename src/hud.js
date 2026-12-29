@@ -84,7 +84,7 @@ export function hud(s){
   const police=s.chase
   let alert=''
   if(police?.active){
-    const goal=police.pinned>.4?'MOVE IN '+(4-police.pinned).toFixed(1)+' S':
+    const goal=police.pinned>0?'BUST IN '+(police.bustSeconds-police.pinned).toFixed(1)+' S · GET 10 M CLEAR':
       police.escape?'ESCAPING · '+(police.escapeSeconds-police.escape).toFixed(1)+' S':
       Math.round(police.distance)+' M · PULL '+police.escapeGap+' M AHEAD'
     alert='PURSUIT<small>'+goal+'</small>'

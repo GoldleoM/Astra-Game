@@ -37,7 +37,7 @@ try{
      cars.fleet.forEach((c,i)=>Object.assign(c,{dir,d,lane:[2,1,3][i],goal:[2,1,3][i],speed:24,contact:0,timer:9}))
      cars.step(s,.005)
      const c=cars.fleet[0]
-     return [c.goal!==2,c.brake>0,c.panic>0]
+     return [c.goal!==2,c.brake>0,c.panic>0,Math.abs(c.crossSpeed)]
    }
    const result=[run(-1,42,48,0),run(1,35,57,0),run(-1,34,46,0,true),run(1,-16,21,1)]
    Object.assign(s,{forward:0,speed:0,braking:0,x:-14.25})
@@ -47,6 +47,7 @@ try{
  console.log('Head-on, overtake, blocked, brake',reacted)
  assert.ok(reacted[0][0]&&reacted[0][2]&&reacted[1][0]&&reacted[1][2])
  assert.ok(!reacted[2][0]&&reacted[2][1]&&reacted[3][1])
+ assert.ok(reacted.every(row=>row[3]<.01),'Dodge should start smoothly')
  const hit=await page.evaluate(()=>{
    const {s,cars}=testDrive
    Object.assign(cars.fleet[0],{d:4,dir:1,lane:2,goal:2,speed:10,contact:0})
@@ -90,6 +91,36 @@ try{
  })
  assert.deepEqual(outcome,['ESCAPED','BUSTED'])
  await page.screenshot({path:'tools/lightning.jpg',quality:95})
+ const police=await page.evaluate(()=>{
+   const {s,cars}=testDrive
+   const chase=cars.chase
+   for(let i=0;i<3;i++)chase.hit(s,{})
+   const unit=s.chase.units[0]
+   unit.speed=40
+   const civilian={...unit,dir:1,model:0,mass:1520,speed:8,
+     x:unit.x+4.1*Math.sin(unit.angle),d:unit.d+4.1*Math.cos(unit.angle)}
+   chase.step(s,.005,[civilian])
+   const crash=unit.contact>0&&civilian.contact>0&&unit.speed<36&&civilian.speed>10
+   // Hold the separation constant at a player speed of 144 km/h.
+   s.forward=s.speed=40
+   chase.reset()
+   for(let i=0;i<3;i++)chase.hit(s,{})
+   const car=s.chase.units[0]
+   const sample=(distance,n)=>{
+     for(let i=0;i<n&&s.chase.active;i++){
+       car.d=s.d-distance;car.offset=-1.8;car.speed=0;car.crossSpeed=0;car.crossAccel=0
+       s.chase.units[1].d=s.d-60
+       chase.step(s,.01,[])
+     }
+   }
+   sample(8,190);const started=s.chase.pinned
+   sample(12,1);const cleared=s.chase.pinned
+   sample(8,299);const before=s.chase.active
+   sample(8,1)
+   return {crash,started,cleared,before,result:s.chase.result}
+ })
+ console.log('Patrol collision and moving bust',police)
+ assert.ok(police.crash&&police.started>1.8&&police.cleared===0&&police.before&&police.result==='BUSTED')
  assert.deepEqual(errors,[])
  console.log('Traffic controls, emergency maneuvers, collisions, escape and capture passed')
 }finally{await browser.close()}
