@@ -98,10 +98,10 @@ export function patrolContact(unit,other){
 
 // Lateral motion in metres. Ease off the steering as the remaining offset
 // approaches the stopping distance. Limit both lateral grip and its rate of change.
-export function steerAcross(c,error,urgent,dt){
-  const grip=urgent?7.4:c.fast?4.9:3.25
-  const jerk=urgent?31:14
-  const speed=Math.min(c.speed*.24,urgent?3.85:c.fast?3.15:2.38)
+export function steerAcross(c,error,urgent,dt,racing=false){
+  const grip=racing?12:urgent?7.4:c.fast?4.9:3.25
+  const jerk=racing?66:urgent?31:14
+  const speed=Math.min(c.speed*.24,racing?6.4:urgent?3.85:c.fast?3.15:2.38)
   const target=clamp(error*(urgent?3.2:2.35),-speed,speed)
   const accel=clamp((target-c.crossSpeed)*6.7,-grip,grip)
   c.crossAccel+=clamp(accel-c.crossAccel,-jerk*dt,jerk*dt)

@@ -181,7 +181,7 @@ export async function traffic(scene,probe){
     fleet.push(c)
     return c
   }
-  function spawn(s,initial){
+  function spawn(s,initial,rivals){
     for(let j=0;j<36;j++){
       const dir=random()<.5?1:-1
       const lane=Math.floor(6*random())
@@ -189,13 +189,17 @@ export async function traffic(scene,probe){
       const target=fast?41+random()*9:15.5+lane*1.84+random()*4
       const delta=initial?random()*420-124:dir>0&&s.forward<target?-120-random()*12:288+random()*15
       const d=s.d+delta
+      // The stream is centered on the player. A faster racer may already
+      // be at its leading edge when a replacement car is added.
+      if(!initial&&rivals?.some(o=>o.cpu&&o.difficulty>1&&!o.finished&&Math.abs(o.d-d)<62&&
+        (o.crossing||o.branch===-dir&&Math.abs(o.lane-lane)<1.1)))continue
       if(Math.abs(delta)<13||fleet.some(o=>o.dir===dir&&Math.abs(o.d-d)<13&&Math.abs(o.lane-lane)<1))continue
       const model=fast?2:Math.floor(random()*3)
       addCar(model,dir,d,lane,fast,target)
       return
     }
   }
-  function step(s,dt,racing=false,coasting=false){
+  function step(s,dt,racing=false,coasting=false,rivals=null){
     if(route!==3||!density){s.chase=chase.state;s.sprint=sprint.state;return}
     const init=!fleet.length||Math.abs(s.d-anchor)>160
     if(init){fleet.length=0;sprint.reset()}
@@ -204,7 +208,7 @@ export async function traffic(scene,probe){
       const z=fleet[i].d-s.d
       if(!fleet[i].racer&&(z>310||z< -141))fleet.splice(i,1)
     }
-    for(let j=fleet.length;j<density;j++)spawn(s,init)
+    for(let j=fleet.length;j<density;j++)spawn(s,init,rivals)
     const rel=s.yaw-tangent(s.d,s.x<0?-1:1)
     const longitudinal=s.forward*Math.cos(rel)-s.sideSpeed*Math.sin(rel)
     const lateral=s.forward*Math.sin(rel)+s.sideSpeed*Math.cos(rel)
@@ -214,11 +218,24 @@ export async function traffic(scene,probe){
       const {dir,d}=c
       c.timer-=dt;c.contact=Math.max(0,c.contact-dt);c.scrape=Math.max(0,(c.scrape||0)-dt)
       let gap=1e3,lead=c.target
-      const playerLane=(split+9+dir*s.x)/3.6
-      const ahead=dir*(s.d-d)
-      const future=playerLane+dir*predicted
+      let playerLane=(split+9+dir*s.x)/3.6
+      let ahead=dir*(s.d-d),future=playerLane+dir*predicted
+      let relative=c.speed-dir*longitudinal
+      // Traffic responds to the most imminent approach in its lane. A
+      // projection of a saved run has no physical presence.
+      if(rivals?.length){
+        let threat=Math.abs(playerLane-c.lane)<1.1?Math.abs(ahead)/Math.max(1,Math.abs(relative)):Infinity
+        for(const o of rivals){
+          if(!o.cpu||o.finished||o.difficulty<=1||o.branch!==-dir||o.d>d-6||o.d<d-150)continue
+          const closing=o.speed-dir*c.speed
+          if(closing<6||Math.abs(o.lane-c.lane)>.83||o.goal!==Math.round(o.lane))continue
+          const eta=(d-o.d)/closing
+          if(eta>=threat||eta>2.15)continue
+          threat=eta;playerLane=o.lane;future=o.goal
+          relative=-dir*closing;ahead=dir*(o.d-d)
+        }
+      }
       const inPath=lane=>lane>Math.min(playerLane,future)-.62&&lane<Math.max(playerLane,future)+.62
-      const relative=c.speed-dir*longitudinal
       const approaching=ahead>0&&ahead<Math.max(32,relative*2.3+10)&&inPath(c.lane)
       const yielding=!c.racer&&ahead< -7&&ahead> -Math.min(75,15-relative*1.65)&&relative< -6&&inPath(c.lane)
       if(ahead>0&&inPath(c.lane)){

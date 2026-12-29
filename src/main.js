@@ -329,7 +329,7 @@ async function main(){
       const step=race.ready(dt/n)
       if(!step)continue
       advance(s,keys,step,pad)
-      cars.step(s,step,race.active)
+      cars.step(s,step,race.active,false,race.field)
       if(race.active)race.step(s,step,cars.fleet)
     }
     if(!victory&&race.phase==='finished'&&!paused){

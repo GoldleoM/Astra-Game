@@ -62,6 +62,6 @@ export function afterburner(body){
     jets.visible=u.thrust.value>.035
     halo.opacity=u.thrust.value*.88
     pool.opacity=u.thrust.value*.36
-    spill.position.set(0,.052+s.bodyPitch*2.91-s.heave,2.91)
+    spill.position.set(0,.052+(s.bodyPitch??s.pitch??0)*2.91-(s.heave??0),2.91)
   }
 }

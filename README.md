@@ -10,6 +10,8 @@ On an Xbox controller use the left stick or D-pad to navigate, **A** to select a
 
 Each distance keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. It can pass through cars. The remaining three slots are physical CPU drivers. As you save more runs, these drivers use your recorded speed, lane choices and nitro as a guide. The drivers labeled Run 02 through Run 04 can still pass, collide and lose time. The clock stops at the stripe before the finish camera plays. Press **R** to restart a race or pause to return to free drive.
 
+Rivals check all six lanes for passing opportunities and react immediately to cut-ins. On **Hard**, drivers follow saved routes across median openings when the receiving lane is clear. They use nitro at launch, on corner exits and near the finish. Traffic, blocked turns and contact can change how they drive. Run `node tools/hard.mjs` to test passing and compare Hard and Medium on a repeatable 4 km route.
+
 The finish cuts from a trackside flyby to a slow-motion rear close-up and a front tracking shot. Press **Enter**, **Space** or **Escape** to skip to results. A reduced-motion system preference keeps your driving view instead. The leaderboard shows all five drivers, cars, finish times and gaps to the winner. CPU drivers still on course finish in a fast-forward simulation with existing traffic continuing in its lanes.
 
 **Customize vehicle** lets you drag to orbit your car, pick body paint and set the neon underlights. Colors and ghosts are saved locally in this browser. Clearing site data removes them. The public and offline copies have separate records.
