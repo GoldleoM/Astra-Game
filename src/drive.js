@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {powertrain} from './powertrain.js'
 import {chassis,stepChassis} from './physics'
 import {heading,point,grade,height,cos,sin,clamp,abs,PI,min,max,route} from './world'
 import {fork,road,medianOpen} from './streets'
@@ -25,23 +26,12 @@ export function advance(s,keys,dt,pad={}){
   s.boosting=boost
   s.pedal=s.reverse?brake:boost?1:gas;s.braking=s.reverse?gas:brake
   s.throttle=s.pedal>.02;s.brake=s.braking>.045||skid
-  // Passive recharge fills the first tank. Only live tire slip can bank more.
-  if(boost)s.boost=max(0,s.boost-dt*.27)
-  else if(s.boost<1)s.boost=min(1,s.boost+dt*.067)
   s.steer=damp(s.steer,steer,steer?16:22)
   const shoulder=route===3?0:clamp((abs(s.x)-3.76)/.85,0,1)
   s.grip=skid?.36:1-shoulder*.45
-  const speeds=[0,15,25,35,44,53,68,80]
-  const oldGear=s.gear
-  if(s.speed>speeds[s.gear]&&s.gear<7)s.gear++
-  if(s.gear>1&&s.speed<speeds[s.gear-1]-3)s.gear--
-  const rpm=clamp(.125+.84*s.speed/speeds[s.gear],.115,1)
-  s.rpm=damp(s.rpm,rpm,15)
-  s.shift=oldGear!==s.gear?.107:max(0,(s.shift||0)-dt)
-  const power=(gentle?gas:gas*(.46+.54*gas))*(11.65-.085*s.speed)*(s.shift>.042?.16:1)*(.88+.12*sin(PI*rpm))
-  const drag=.65+.00155*s.speed*s.speed+shoulder*8+s.steer*s.steer*1.35
+  const drive=powertrain(s,dt,gas,s.steer,shoulder)
   const backing=gas||skid?12:brake?-brake*6.4+min(4.2,s.speed*.32):2.6
-  const acc=s.reverse?backing:(brake?-22*Math.pow(brake,.84):skid?-3.5:gentle?clamp((target-s.speed)*1.9,-3.6,limit<6?1.72:3.1)+drag:power+(boost?11:0))-drag
+  const acc=s.reverse?backing:brake?-22*Math.pow(brake,.84)-s.drag:skid?-3.5-s.drag:gentle?clamp((target-s.speed)*1.9,-3.6,limit<6?1.72:3.1):drive
   stepChassis(s,dt,steer,acc,skid)
 
   s.hit=max(0,s.hit-dt*2.7);s.impact=max(0,s.impact-dt*2.5)

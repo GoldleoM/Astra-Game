@@ -1,5 +1,6 @@
 import {clamp,center} from './world.js'
 import {block,phase,fork,tangent} from './streets.js'
+import {powertrain} from './powertrain.js'
 
 const sample=(c,d)=>c.line?.[clamp(Math.round(d/(c.difficulty>1?5:20)),0,c.line.length-1)]
 
@@ -164,10 +165,9 @@ export function raceAcceleration(c,s,group,fleet,time,dt,length){
   }else if(c.useBoost&&c.boost>.34&&c.speed>23&&c.requestBoost){
     c.boosting=true;c.until=time+1.35+c.skill*1.5
   }
-  c.boost=clamp(c.boost+dt*(c.boosting?-.27:.067),0,1)
   const target=c.boosting?c.boostSpeed:c.targetSpeed
-  if(!hard)return clamp((target-c.speed)*1.44,-17,(6+c.skill*3.9)*c.difficulty+(c.boosting?8:0))
-  const power=9.3+c.skill*1.7-.061*c.speed+(c.boosting?9:0)
+  const power=powertrain(c,dt,1,clamp(c.steer/.14,-1,1))
+  if(!hard)return Math.min(power,clamp((target-c.speed)*1.44,-17,(6+c.skill*3.9)*c.difficulty+(c.boosting?8:0)))
   // Lift off after a burst. Only brake hard for traffic or a corner.
-  return clamp((target-c.speed)*2.3,c.speed>c.brakingLimit?-22:-5,power)
+  return Math.min(power,Math.max((target-c.speed)*2.3,c.speed>c.brakingLimit?-22:-5))
 }

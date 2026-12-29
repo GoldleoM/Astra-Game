@@ -28,7 +28,7 @@ export function cpuDriver(slot,level,samples){
   const lane=lanes[slot],angle=tangent(0,-1)
   return {slot,name:samples?'RUN 0'+(slot+1):names[slot],color:paints[slot],cpu:true,skill:[.92,.55,1,.73][slot],
     line:samples?drivingLine(samples,level>1?5:20):null,sourceTime:samples?.at(-1)[0]/1000||null,
-    branch:-1,crossing:null,planIn:0,rearm:0,
+    branch:-1,crossing:null,planIn:0,rearm:0,gear:1,rpm:.12,shift:0,
     difficulty:level,dir:1,mass:1620,model:2,lane,goal:lane,d:0,x:center(0)+lateral(0,lane),
     angle,yaw:angle,rotation:0,offset:0,speed:0,vd:0,vx:0,yawRate:0,contact:0,scrape:0,
     crossSpeed:0,crossAccel:0,roll:0,pitch:0,steer:0,y:0,boost:1,boosting:false,timer:0,
