@@ -22,7 +22,7 @@ async function main(){
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.075,900)
   const textures=await loadTextures()
-  const sun=lighting(scene,renderer),player=await car(scene)
+  const sun=lighting(scene,renderer),player=await car(scene,textures)
   const post=film(renderer,scene,camera),placeCamera=cameraRig(camera,player.root,lights)
   const s=initial(),keys=new Set(),audio=engine()
   $('volume').onchange=()=>audio.volume=Number($('volume').value)

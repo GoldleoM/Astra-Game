@@ -5,7 +5,7 @@ import night from '../assets/night.png'
 import ice from '../assets/ice.webp'
 import grit from '../assets/grit.webp'
 
-export const features=['','','','Ambient occlusion','Environment lighting','Soft shadows','Street reflections','','','Headlight beams','Motion blur','Color grade']
+export const features=['Neon underlights','','','Ambient occlusion','Environment lighting','Soft shadows','Street reflections','','','Headlight beams','Motion blur','Color grade']
 export const switches=features.map(()=>({value:1}))
 export const fx=Object.fromEntries(switches.map((x,i)=>['f'+i,x]))
 const defs=features.map((_,i)=>'uniform float f'+i+';').join('\n')
@@ -169,6 +169,41 @@ export function film(renderer,scene,camera){
     uniform vec3 prism;
     uniform float boost;
     uniform vec2 px,sunUV,pan;
+    // Grade in linear light, before the final sRGB conversion. Keep the
+    // exposure fixed so passing signs can't change the whole scene.
+    vec3 nightFilm(vec3 rgb,vec2 position){
+      const vec3 weights=vec3(.2126,.7152,.0722);
+      float luma=dot(rgb,weights);
+      float peak=max(rgb.r,max(rgb.g,rgb.b));
+      float chroma=(peak-min(rgb.r,min(rgb.g,rgb.b)))/max(peak,.0001);
+      float shadow=1.-smoothstep(.012,.22,luma);
+      float highlight=smoothstep(.14,.78,luma);
+      // Petrol-blue shadows, neutral paint and warm practical lights.
+      // Reduce the split tone on strongly colored signs and exhaust flames.
+      vec3 balance=vec3(1.025,1.,.972)
+        +shadow*vec3(-.27,.084,.064)
+        +highlight*vec3(.17,.012,-.16);
+      rgb*=mix(balance,vec3(1.),chroma*.82);
+      rgb.g+=.105*max(rgb.b-rgb.r,0.)*shadow;
+      rgb*=1.-.32*smoothstep(.055,.54,dot(position,position));
+      // A common film curve for all three channels preserves hues as
+      // reflective paint and signs approach display white.
+      luma=dot(rgb,weights);
+      peak=max(rgb.r,max(rgb.g,rgb.b));
+      float x=mix(luma,peak,.46*chroma);
+      float gain=(x+.045)/(x*(x+.132)+.136);
+      vec3 film=rgb*gain;
+      float sat=1.14-.15*shadow-.11*highlight-.095*chroma;
+      film=mix(vec3(luma*gain),film,sat);
+      // Compress only out-of-gamut chroma toward the same brightness.
+      float y=min(.992,dot(film,weights));
+      float top=max(film.r,max(film.g,film.b));
+      float span=max(.0001,top-y);
+      float room=1.-y;
+      float excess=max(0.,span-.74*room);
+      film=mix(vec3(y),film,1.-excess*excess/(span*(excess+.26*room)));
+      return clamp(film+vec3(.0008,.0016,.0031)*shadow,0.,1.);
+    }
     float ghost(vec2 u,vec2 axis,float pos,float r){
       vec2 v=u-axis*pos;
       float hex=max(abs(v.x),abs(v.y)*.866+abs(v.x)*.5)/r;
@@ -252,16 +287,11 @@ export function film(renderer,scene,camera){
         c+=flareRGB*light.g*.81;
       }
       c=max(c,vec3(0.));
-      vec3 grade=c*(1.045+.09*smoothstep(.08,.64,c))*vec3(.975,1.,1.058);
-      grade=grade*vec3(1.03,1.,.99)+vec3(.003,.008,.017);
-      grade=mix(grade,c*vec3(1.04,1.08,1.18)+vec3(.001,.002,.006),dark);
-      grade=mix(vec3(dot(grade,vec3(.27,.63,.1))),grade,1.09);
-      grade*=1.-.32*dot(d,d);
-      c=mix(c,grade,f11);
       float rush=boost*(.45+.55*smoothstep(.1,.6,length(d)));
       c*=mix(vec3(1.),vec3(.58,1.23,1.74),rush);
       c+=vec3(.002,.081,.18)*rush*(.15+2.7*dot(d,d));
-      c=mix(c,1.-.22*exp(-max(c-.78,0.)*4.54),step(vec3(.78),c));
+      if(f11>.5)c=nightFilm(c,v-vec2(.5,.52));
+      else c=mix(c,1.-.22*exp(-max(c-.78,0.)*4.54),step(vec3(.78),c));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`})

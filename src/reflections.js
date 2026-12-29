@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {fx} from './graphics'
+import {neonTint} from './underlights'
 
 // Capture a consistent landscape at one instant on all six faces.
 export function reflections(renderer,scene,player,tex){
@@ -16,9 +17,9 @@ export function reflections(renderer,scene,player,tex){
     const compress=mat.onBeforeCompile
     mat.customProgramCacheKey=()=>isGlass?'tint':mat===player.orange?'paint':'carbon'
     mat.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{probe:visible,flakes:{value:tex.aggregate},nightMode:fx.dark})
+      Object.assign(shader.uniforms,{probe:visible,flakes:{value:tex.aggregate},nightMode:fx.dark,underglow:fx.f0})
       shader.vertexShader='varying vec3 local;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n local=position;')
-      shader.fragmentShader='uniform float nightMode; uniform samplerCube probe; uniform sampler2D flakes; varying vec3 local;\n'+shader.fragmentShader
+      shader.fragmentShader=neonTint+'uniform float nightMode,underglow; uniform samplerCube probe; uniform sampler2D flakes; varying vec3 local;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>',`
           vec3 V=normalize(vViewPosition);
           vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
@@ -36,6 +37,7 @@ export function reflections(renderer,scene,player,tex){
           ${mat===player.orange?'outgoingLight*=vec3(1.88,1.51,1.14)*(.97+grain*.085);':''}
           outgoingLight+=surroundings*(${isGlass?'.24':mat===player.orange?'.099':'.056'}+angle*.43);
           outgoingLight=mix(outgoingLight,vec3(.57,.67,.78),ice*(1.-nightMode));
+          outgoingLight+=neonTint(local.z)*underglow*.18*(1.-smoothstep(.075,.33,local.y));
           #include <opaque_fragment>
         `)
       compress(shader)

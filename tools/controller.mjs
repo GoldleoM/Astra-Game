@@ -31,13 +31,20 @@ try{
   const info=await page.evaluate(()=>({pedal:testDrive.s.pedal,steer:testDrive.s.steer,rumble:feedback.filter(f=>f.rightTrigger>0).at(-1)}))
   console.log(info)
   assert.ok(info.pedal>.45&&info.pedal<.7&&info.steer>.18&&info.steer<.6&&info.rumble)
-  const crash=await page.evaluate(()=>{
+  const [crash,gap,rebound,tail]=await page.evaluate(()=>{
     const {s,input}=testDrive
+    const now=performance.now()
     Object.assign(s,{crashPulse:1,crashSide:-1})
-    input.feedback(s,performance.now())
-    return feedback.at(-1)
+    return [0,90,125,310].map(ms=>{
+      const n=feedback.length
+      input.feedback(s,now+ms)
+      return feedback.length>n?feedback.at(-1):null
+    })
   })
-  assert.ok(crash.strongMagnitude>.97&&crash.weakMagnitude>.97&&crash.leftTrigger>.95)
+  assert.ok(crash.strongMagnitude>.97&&crash.weakMagnitude>.97&&crash.leftTrigger>.95&&crash.duration===65)
+  assert.equal(gap,null)
+  assert.ok(rebound.strongMagnitude>.97&&rebound.weakMagnitude<.35&&rebound.leftTrigger>rebound.rightTrigger)
+  assert.ok(tail.strongMagnitude<rebound.strongMagnitude)
   await page.evaluate(()=>{pad.buttons[9].pressed=true})
   await page.waitForFunction(()=>!document.getElementById('overlay').hidden)
   assert.ok(await page.evaluate(()=>feedback.includes('reset')))

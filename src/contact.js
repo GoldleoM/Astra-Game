@@ -50,8 +50,11 @@ export function resolveContact(s,c){
   c.yawRate=clamp(c.yawRate-(bz*fx-bx*fz)/ib,-3.5,3.5)
   if(closing>1.5){
     s.hit=Math.max(s.hit,Math.min(1,closing/17))
-    s.crashPulse=Math.max(s.crashPulse,Math.min(1,Math.sqrt(normal/12400)))
-    s.crashSide=clamp((ax*b-az*a)*1.1,-1,1)
+    const pulse=Math.min(1,Math.sqrt(normal/12400))
+    if(pulse>s.crashPulse){
+      s.crashPulse=pulse
+      s.crashSide=clamp((ax*b-az*a)*1.1,-1,1)
+    }
     c.contact=Math.min(1.3,.21+closing*.028)
     c.dive=clamp(advance*.003,-.036,.036)
     if(c.dir<0||closing>9)c.goal=clamp(Math.round(c.lane)-c.dir*Math.sign(nx||1),0,5)

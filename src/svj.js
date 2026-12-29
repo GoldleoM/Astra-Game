@@ -7,6 +7,7 @@ import {hardware} from './trim'
 import {afterburner} from './boost'
 import {radial,PI,clamp} from './world'
 import {enabled} from './graphics'
+import {underlights} from './underlights'
 
 // Average normals only across shallow splits in the paint. Keep the actual
 // panel gaps, sharp shut lines, glass and lamp geometry intact.
@@ -36,9 +37,10 @@ function softenPaint(geometry){
 }
 
 // SDC PERFORMANCE, CC BY 4.0. See the in-game credits and tools/prepare_car.py.
-export async function car(scene){
+export async function car(scene,textures){
   const root=new T.Group(),body=new T.Group()
   root.add(body);scene.add(root)
+  const neon=underlights(root,body,textures)
   const paint=(color,metalness=.28,roughness=.39)=>new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide})
   const weave=await new T.TextureLoader().loadAsync(carbon)
   weave.flipY=false;weave.anisotropy=16;weave.colorSpace=T.SRGBColorSpace
@@ -150,6 +152,7 @@ export async function car(scene){
   const shadow=new T.Mesh(new T.PlaneGeometry(3.65,7.52),new T.MeshBasicMaterial({transparent:true,map:radial(.36),color:0x010313,depthWrite:false}))
   shadow.rotation.x=-PI/2;root.add(shadow)
   return {root,body,orange,plastic,glass,update(s,dt){
+    neon(s,dt)
     jet(s,dt)
     for(let i=0;i<4;i++){
       const {hub,spin,origin}=wheels[i]

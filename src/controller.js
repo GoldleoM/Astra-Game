@@ -7,6 +7,7 @@ export function controls(canvas,actions){
   const view={yaw:0,pitch:0,zoom:0,rear:false}
   let drag=null,hold=0,last=0,pad=null,previous=[],actuator=null,trigger=false,failed=false
   let next=0,running=false,level=1,shift=0,gear=1,rough=0
+  let crashAt=-1000,force=0,side=0
   const center=()=>{view.yaw=view.pitch=view.zoom=hold=0;drag=null}
   function look(dx,dy){
     view.yaw=Math.atan2(sin(view.yaw+dx),Math.cos(view.yaw+dx))
@@ -34,7 +35,7 @@ export function controls(canvas,actions){
   }
   function stop(){
     if(running)actuator?.reset?.()?.catch?.(()=>{})
-    running=false;next=shift=rough=0
+    running=false;next=shift=rough=force=0;crashAt=-1000
   }
   $('rumble').onchange=()=>{level=+$('rumble').value;stop()}
   addEventListener('blur',()=>{stop();drag=null})
@@ -94,10 +95,13 @@ export function controls(canvas,actions){
     const x=axis(p.axes[0])
     return {steer:x*(.45+.55*abs(x)),gas:axis(p.buttons[7].value,.035),brake:axis(p.buttons[6].value,.035),skid:buttons[0],boost:buttons[1]}
   }
-  let crashAt=-1000,force=0,side=0
   function feedback(s,now){
     if(s.crashPulse>0){
-      crashAt=now;force=s.crashPulse;side=s.crashSide;s.crashPulse=0;next=0
+      // Repeated contacts during a scrape should not restart the first hit.
+      if(now-crashAt>245||s.crashPulse>force+.15){
+        crashAt=now;force=s.crashPulse;side=s.crashSide;next=0
+      }
+      s.crashPulse=0
     }
     if(!level||!actuator||failed||!document.hasFocus())return stop()
     if(s.gear!==gear){shift=now+92;gear=s.gear}
@@ -108,19 +112,26 @@ export function controls(canvas,actions){
     const rpm=s.rpm,spin=unit(max(...s.wheels.map(w=>w.slip))-.1)*ground
     const slide=unit(abs(s.slip)*4.2)*ground
     const age=now-crashAt
-    const impact=force*(age<64?1:age<310?.81*Math.exp(-(age-64)/105):0)
-    const snap=force*(age<52?1:age<160?.36*Math.abs(sin(age*.049)):0)
     const shiftKick=unit((shift-now)/92)*moving
     const engine=(.13+.21*rpm+.23*s.pedal)*(.79+.21*sin(now*(.021+.015*rpm)))*moving
     const brakes=unit(s.braking*1.25-.23)*ground*(sin(now*.076)>0?1:.24)
     const curb=(s.curbPulse||0)*ground
     const pull=unit(s.ax/10)*moving
-    const strong=unit(.12*moving+.13*engine+impact+curb*.88+rough*.39+shiftKick*1.2+.48*pull+.47*slide+(s.boosting?.46:0))
-    const weak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+snap+curb*.55)
-    const left=unit(brakes*1.25+curb*.64+snap*(.7-.3*side)+slide*.32)
-    const right=unit(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0)+snap*(.7+.3*side))
+    const bedStrong=unit(.12*moving+.13*engine+curb*.88+rough*.39+shiftKick*1.2+.48*pull+.47*slide+(s.boosting?.46:0))
+    const bedWeak=unit(engine+rough*.57+slide*.54+spin*.49+brakes*.62+curb*.55)
+    // Short hard strike, a gap for the motors to spin down, then a
+    // bass-heavy second hit. Ease road vibration back in during the decay.
+    const strike=age<65
+    const tail=unit((age-207)/230)
+    const hit=strike?force:age<123?0:force*(1-tail)**2
+    const bed=force>0?tail:1
+    const strong=unit(bed*bedStrong+hit)
+    const weak=unit(bed*bedWeak+hit*(strike?1:.27))
+    const snap=hit*(strike?1:.49)
+    const left=unit(bed*(brakes*1.25+curb*.64+slide*.32)+snap*(.63-.37*side))
+    const right=unit(bed*(spin*1.19+pull*.44+shiftKick*.85+(s.boosting?.63:0))+snap*(.63+.37*side))
     if(max(strong,weak)<.015)return stop()
-    next=now+32;last=now
+    next=strike?crashAt+123:now+32;last=now
     const type=trigger?'trigger-rumble':'dual-rumble'
     const fallback=()=>{
       if(last!==now)return
@@ -130,7 +141,7 @@ export function controls(canvas,actions){
     }
     try{
       running=true
-      actuator.playEffect(type,{duration:82,startDelay:0,strongMagnitude:strong*level,weakMagnitude:weak*level,leftTrigger:left*level,rightTrigger:right*level})?.catch(fallback)
+      actuator.playEffect(type,{duration:strike?65:82,startDelay:0,strongMagnitude:strong*level,weakMagnitude:weak*level,leftTrigger:left*level,rightTrigger:right*level})?.catch(fallback)
     }catch{fallback()}
     rough=0
   }
