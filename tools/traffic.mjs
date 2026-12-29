@@ -74,14 +74,14 @@ try{
  await page.screenshot({path:'tools/pursuit.jpg',quality:95})
  const outcome=await page.evaluate(()=>{
    const {s,cars,rain,keys,draw}=testDrive
-   for(let i=0;i<1000&&s.chase.active;i++){
+   for(let i=0;i<6500&&s.chase.active;i++){
      s.forward=s.speed=75;s.d+=.75
      cars.chase.step(s,.01,[])
    }
    const outcome=s.chase.result
    keys.clear();cars.reset(0);s.d=0;s.x=-14.25;s.speed=s.forward=0
    for(let i=0;i<3;i++)cars.chase.hit(s,{})
-   for(let i=0;i<1000&&s.chase.active;i++)cars.chase.step(s,.01,[])
+   for(let i=0;i<1900&&s.chase.active;i++)cars.chase.step(s,.01,[])
    const stopped=s.chase.result
    cars.reset(0)
    draw(0)
@@ -115,11 +115,25 @@ try{
    }
    sample(8,190);const started=s.chase.pinned
    sample(12,1);const cleared=s.chase.pinned
-   sample(8,299);const before=s.chase.active
+   sample(8,999);const before=s.chase.active
    sample(8,1)
-   return {crash,started,cleared,before,result:s.chase.result}
+   const result=s.chase.result
+   chase.reset()
+   for(let i=0;i<3;i++)chase.hit(s,{})
+   const gap=(meters,n)=>{
+     for(let i=0;i<n&&s.chase.active;i++){
+       s.chase.units.forEach((c,j)=>{c.d=s.d-meters-j*35;c.speed=0})
+       chase.step(s,.01,[])
+     }
+   }
+   gap(802,500);const escaping=s.chase.escape
+   gap(799,1);const reset=s.chase.escape
+   gap(802,999);const pending=s.chase.active
+   gap(802,1)
+   return {crash,started,cleared,before,result,escaping,reset,pending,escaped:s.chase.result}
  })
  console.log('Patrol collision and moving bust',police)
+ assert.ok(police.escaping>4.9&&police.reset===0&&police.pending&&police.escaped==='ESCAPED')
  assert.ok(police.crash&&police.started>1.8&&police.cleared===0&&police.before&&police.result==='BUSTED')
  assert.deepEqual(errors,[])
  console.log('Traffic controls, emergency maneuvers, collisions, escape and capture passed')

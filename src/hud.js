@@ -84,9 +84,10 @@ export function hud(s){
   const police=s.chase
   let alert=''
   if(police?.active){
-    const goal=police.pinned>0?'BUST IN '+(police.bustSeconds-police.pinned).toFixed(1)+' S · GET 10 M CLEAR':
-      police.escape?'ESCAPING · '+(police.escapeSeconds-police.escape).toFixed(1)+' S':
-      Math.round(police.distance)+' M · PULL '+police.escapeGap+' M AHEAD'
+    const seconds=remaining=>(Math.ceil(remaining*10)/10).toFixed(1)
+    const goal=police.pinned>0?'BUST IN '+seconds(police.bustSeconds-police.pinned)+' S · GET 10 M CLEAR':
+      police.escape?'ESCAPING · '+seconds(police.escapeSeconds-police.escape)+' S':
+      Math.max(0,Math.floor(police.gap))+' / '+police.escapeGap+' M · HOLD '+police.escapeSeconds+' S'
     alert='PURSUIT<small>'+goal+'</small>'
   }else if(police?.notice)alert=police.result||'COLLISION '+police.hits+' / '+police.required+'<small>POLICE ALERT</small>'
   $('event').classList.toggle('pursuit',!!police?.active)

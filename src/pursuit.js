@@ -3,7 +3,7 @@ import {center,clamp,radial} from './world'
 import {fork,tangent,medianOpen} from './streets'
 import {resolveContact,patrolContact,steerAcross} from './contact'
 
-const required=3,escapeGap=100,escapeSeconds=3
+const required=3,escapeGap=800,escapeSeconds=10
 function equipment(scene){
   const root=new T.Group()
   scene.add(root)
@@ -48,7 +48,7 @@ function equipment(scene){
 export function pursuit(scene){
   const units=[],bars=[equipment(scene),equipment(scene)]
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  const state={units,required,escapeGap,escapeSeconds,bustRadius:10,bustSeconds:3}
+  const state={units,required,escapeGap,escapeSeconds,bustRadius:10,bustSeconds:10}
   function reset(){
     units.length=0
     Object.assign(state,{active:false,hits:0,time:0,escape:0,pinned:0,notice:0,result:'',distance:0,closing:0,pan:0,impact:0})
@@ -124,9 +124,10 @@ export function pursuit(scene){
         state.pan=clamp((dx*Math.cos(s.yaw)+behind*Math.sin(s.yaw))/Math.max(8,dist),-1,1)
       }
     }
+    state.gap=gap
     state.escape=gap>=escapeGap?state.escape+dt:0
     state.pinned=state.distance<=state.bustRadius?state.pinned+dt:0
-    if(state.escape>=escapeSeconds||state.pinned+1e-8>=state.bustSeconds){
+    if(state.escape+1e-8>=escapeSeconds||state.pinned+1e-8>=state.bustSeconds){
       const caught=state.pinned+1e-8>=state.bustSeconds
       reset()
       state.notice=3.4;state.result=caught?'BUSTED':'ESCAPED'
@@ -136,7 +137,7 @@ export function pursuit(scene){
     const pulse=state.pulse=reduced?.5:.5+.5*Math.sin(state.time*13)
     for(let i=0;i<bars.length;i++){
       const unit=units[i]
-      bars[i](unit,unit?s.d-unit.d:0,i?1-pulse:pulse)
+      bars[i](unit&&Math.abs(s.d-unit.d)<310?unit:null,unit?s.d-unit.d:0,i?1-pulse:pulse)
     }
   }
   return {units,reset,hit,step,show,state}

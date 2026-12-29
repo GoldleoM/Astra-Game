@@ -288,6 +288,7 @@ export async function traffic(scene,probe){
     chase.show(s)
     if(route===3)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
+      if(dist>318)continue
       const b=batches[3*c.model+(dist>32?2:dist>11?1:0)]
       obj.position.set(c.x,.015,z)
       obj.rotation.set(0,-c.angle-c.rotation+(c.dir<0?Math.PI:0),0)
