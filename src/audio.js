@@ -97,7 +97,46 @@ export function engine(){
     throat=ctx.createBiquadFilter();throat.type='bandpass';throat.Q.value=3;throat.connect(out)
     intake=play(air,0,.83,true,throat)
   }
-  function update(s,mute,slow,weather=0,clap=0){
+  // Trigger each accent from the rendered cut so dropped frames cannot make
+  // the audio get ahead of the camera. All layers pass through the master.
+  function finish(cut,side){
+    if(!wind)return
+    const t=ctx.currentTime
+    const layer=(source,peak,attack,duration,bus=out)=>{
+      const env=ctx.createGain()
+      env.gain.setValueAtTime(0,t)
+      env.gain.linearRampToValueAtTime(peak,t+attack)
+      env.gain.exponentialRampToValueAtTime(.0001,t+duration)
+      source.connect(env);env.connect(bus)
+      source.start(t);source.stop(t+duration)
+    }
+    // Moving air and an exhaust pass share the same stereo path.
+    const pan=ctx.createStereoPanner(),dir=side*(cut===1?-1:1)
+    pan.pan.setValueAtTime(-.82*dir,t)
+    pan.pan.linearRampToValueAtTime(.85*dir,t+.31)
+    pan.connect(out)
+    const air=ctx.createBufferSource(),band=ctx.createBiquadFilter()
+    air.buffer=wind.src.buffer;band.type='bandpass';band.Q.value=.68
+    band.frequency.setValueAtTime(cut===1?4400:2200,t)
+    band.frequency.exponentialRampToValueAtTime(110,t+.46)
+    band.connect(pan)
+    layer(air,cut===1?1.24:.96,.036,.68,band)
+    const rev=ctx.createBufferSource()
+    rev.buffer=loops[cut===1?3:5].src.buffer
+    rev.playbackRate.setValueAtTime(cut===1?.77:1.38,t)
+    rev.playbackRate.exponentialRampToValueAtTime(cut===1?.38:.54,t+.42)
+    layer(rev,cut===1?.68:1.14,.068,.94,pan)
+    if(cut===1)return
+    // A short midrange transient keeps the impact present on phone speakers.
+    for(const [start,end,gain,duration] of [[161,42,.65,1.18],[720,126,.22,.22]]){
+      const thump=ctx.createOscillator()
+      thump.type='triangle'
+      thump.frequency.setValueAtTime(start,t)
+      thump.frequency.exponentialRampToValueAtTime(end,t+.105)
+      layer(thump,gain,.006,duration)
+    }
+  }
+  function update(s,mute,slow,weather=0,clap=0,finishing=false){
     if(!wind)return
     const t=ctx.currentTime
     const ramp=(param,value,k=.052)=>param.setTargetAtTime(value,t,k)
@@ -108,7 +147,7 @@ export function engine(){
     // gears stay brighter and higher even immediately after an upshift.
     const rpm=.53*revs+.47*speed
     const highSpeed=Math.max(0,Math.min(1,(s.speed-29)/30))
-    const crash=s.crashPulse||0
+    const crash=finishing?0:s.crashPulse||0
     if(!mute&&crash>0&&(t-lastHit>.30||crash>lastForce+.2)){
       lastHit=t;lastForce=crash
       play(buffers[9],.43+crash*1.67,1.20-.32*crash+.06*Math.random())
@@ -132,8 +171,8 @@ export function engine(){
     ramp(rumble.gain,.035+.14*load+.045*rpm+.047*highSpeed,.029)
     ramp(throat.frequency,295+rpm*1050+690*highSpeed,.035)
     ramp(intake.gain,(.055+.16*rpm)*load+(s.boosting?.21:0),.06)
-    const slowPitch=Math.sqrt(slow)
-    ramp(filter.frequency,1400+5100*load+rpm*3500+highSpeed*3100,.025)
+    const slowPitch=finishing?.26+.89*Math.sqrt(slow):Math.sqrt(slow)
+    ramp(filter.frequency,finishing?480+slow*12000:1400+5100*load+rpm*3500+highSpeed*3100,.025)
     // Keep the exhaust fundamental through shifts. The upper bank opens
     // progressively on throttle and closes into a separate coast recording.
     const f=48+revs*80+speed*104+load*9*(1-rpm)
@@ -146,7 +185,7 @@ export function engine(){
       (.62-.39*load)*a*(1-.35*rpm)+.28*cut]
     const rates=[(52+17*a)/65,f/70,f/130,f/163,f/178,f/180,(48+76*rpm)/57]
     for(let i=0;i<7;i++){
-      ramp(loops[i].gain,gains[i],.019)
+      ramp(loops[i].gain,gains[i]*(finishing?.34+slow:1),.019)
       ramp(loops[i].src.playbackRate,rates[i]*slowPitch,.022)
     }
     const skid=Math.min(1,Math.abs(s.slip)*3.6+(s.grip<.4?.36:0))
@@ -159,5 +198,5 @@ export function engine(){
     ramp(loops[7].src.playbackRate,(.75+s.speed*.006)*slowPitch)
     ramp(wind.gain,s.speed*.0026+s.speed*s.speed*.000017)
   }
-  return {start,update,get pitch(){return pitch},get lastHit(){return lastHit},get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
+  return {start,update,finish,get pitch(){return pitch},get lastHit(){return lastHit},get volume(){return volume},set volume(v){volume=Math.max(0,Math.min(1,v))},get ready(){return !!wind}}
 }

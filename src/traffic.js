@@ -195,7 +195,7 @@ export async function traffic(scene,probe){
       return
     }
   }
-  function step(s,dt,racing=false){
+  function step(s,dt,racing=false,coasting=false){
     if(route!==3||!density){s.chase=chase.state;s.sprint=sprint.state;return}
     const init=!fleet.length||Math.abs(s.d-anchor)>160
     if(init){fleet.length=0;sprint.reset()}
@@ -288,7 +288,7 @@ export async function traffic(scene,probe){
       c.d+=dt*(dir*c.speed*Math.cos(c.angle)+c.vd)
       c.x=center(c.d)+laneX(c.d,dir,c.lane)+c.offset
       const moving=s.speed>1.5
-      if(resolveContact(s,c)&&moving&&!racing)chase.hit(s,c)
+      if(!coasting&&resolveContact(s,c)&&moving&&!racing)chase.hit(s,c)
     }
     if(racing)return
     chase.step(s,dt,fleet)

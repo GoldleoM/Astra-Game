@@ -8,6 +8,8 @@
 
 Each finish fills a replay slot for that distance until you have four. The game then keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. The other replays appear as painted cars labeled Run 02 through Run 04. All replays follow recorded positions and can pass through cars. CPU rivals can make contact, choose passing lanes and use nitro. The clock stops when you cross the stripe, before the finish camera plays. Press **R** to restart a race or pause to return to free drive.
 
+The finish cuts from a trackside flyby to a slow-motion rear close-up and a front tracking shot. Press **Enter**, **Space** or **Escape** to skip to results. A reduced-motion system preference keeps your driving view instead.
+
 **Customize vehicle** lets you drag to orbit your car, pick body paint and set the neon underlights. Colors and ghosts are saved locally in this browser. Clearing site data removes them. The public and offline copies have separate records.
 
 Drift to charge nitro beyond 100%. The cyan reserve lets you bank up to 200% total. Passive recharge fills the first tank only.

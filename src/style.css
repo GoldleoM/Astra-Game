@@ -203,15 +203,24 @@ select{background:#233348;padding:6px;border-radius:4px}
 #racePanel #raceBack,#resultHome{justify-content:center}
 #racePanel #lengthRow select{min-width:106px}
 #overlay select:disabled{opacity:.55}
-#photoFinish{display:grid;align-content:end;justify-items:center;padding-bottom:12vh;
-  background:linear-gradient(transparent 52%,#010715c7);text-shadow:0 4px 20px #021329}
+#photoFinish{display:grid;align-content:end;justify-items:center;padding-bottom:11vh;
+  background:radial-gradient(ellipse,transparent 48%,#01071585);text-shadow:0 4px 20px #021329}
+#photoFinish:not([data-cut="2"])>*{visibility:hidden}
+#photoFinish[data-cut="2"]{background:linear-gradient(transparent 50%,#010715de)}
 #photoFinish::before,#photoFinish::after{position:absolute;content:'';left:0;right:0;background:#030715;height:8vh}
 #photoFinish::before{top:0}#photoFinish::after{bottom:0}
 #photoFinish small{font:14px Barlow;letter-spacing:6px;color:#8effff}
-#photoFinish strong{font:clamp(52px,11vh,140px)/1 Heavy;animation:arrive .48s ease-out}
+#photoFinish strong{font:clamp(45px,10vh,140px)/1 Heavy}
 #photoFinish span{font:clamp(20px,3vh,38px) Dial}
-@keyframes arrive{from{opacity:0;transform:translateX(-18%) scale(1.5)}}
-@media(prefers-reduced-motion:reduce){#photoFinish strong{animation:none}}
+@keyframes arrive{from{opacity:0;transform:translateX(-14%) scale(1.65)}70%{transform:scale(.96)}}
+@keyframes exposure{from{background-color:#c8f3ff8a}to{background-color:transparent}}
+@keyframes snap{from{background-color:#07122aad}to{background-color:transparent}}
+@media(prefers-reduced-motion:no-preference){
+  #photoFinish[data-cut="0"],#photoFinish[data-cut="2"]{animation:exposure .23s ease-out}
+  #photoFinish[data-cut="1"]{animation:snap .15s ease-out}
+  #photoFinish[data-cut="2"] strong{animation:arrive .32s ease-out}
+  #photoFinish[data-cut="2"] span{animation:arrive .27s .1s ease-out backwards}
+}
 @media(orientation:portrait){
   #showroom{background:linear-gradient(#010619ad,transparent 18%,transparent 35%,#040a19c7 51%,#040917 93%)}
   #showcase{left:50%;top:auto;bottom:max(5vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(84vw,415px)}

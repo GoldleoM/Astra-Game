@@ -163,7 +163,7 @@ function replayCar(player,driver){
     const size=clamp(range*.115,1.37,8)
     tag.scale.set(size,size*.25,1)
     tag.position.y=1.55+size*.18
-    tag.visible=gap>1.25&&range>4&&range<125
+    tag.visible=race.phase!=='finished'&&gap>1.25&&range>4&&range<125
   }}
 }
 

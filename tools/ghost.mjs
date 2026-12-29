@@ -97,11 +97,30 @@ try{
     return race.field.every(c=>c.speed>0)&&cars.fleet.length>=18&&!s.chase.active
   }))
   await page.evaluate(()=>{
-    const {s}=testDrive
+    const {s,audio}=testDrive
+    window.finishCues=[];window.finishFrames=[]
+    const panel=document.querySelector('#photoFinish')
+    new MutationObserver(()=>{
+      const {camera,race,audio}=testDrive
+      window.finishFrames.push({time:race.time,z:camera.position.z,ready:audio.ready})
+    }).observe(panel,{attributes:true,attributeFilter:['data-cut']})
+    const cue=audio.finish
+    audio.finish=(cut,side)=>{window.finishCues.push(cut);cue(cut,side)}
     Object.assign(s,{d:3976,x:-30,speed:40,forward:40,yaw:0,omega:0,sideSpeed:0})
   })
+  await page.waitForSelector('#photoFinish[data-cut="0"]')
+  await page.waitForTimeout(155)
   await screenshot('finish')
-  await page.waitForSelector('#photoFinish')
+  await page.waitForSelector('#photoFinish[data-cut="1"]')
+  await page.waitForTimeout(180)
+  await screenshot('wheel')
+  await page.waitForSelector('#photoFinish[data-cut="2"]')
+  const shots=await page.evaluate(()=>window.finishFrames)
+  assert.equal(new Set(shots.map(f=>f.time)).size,1)
+  assert.ok(shots[0].z<0&&shots[1].z>0&&shots[2].z<0)
+  assert.ok(shots.every(f=>f.ready))
+  assert.deepEqual(await page.evaluate(()=>window.finishCues),[0,1,2])
+  await page.waitForTimeout(430)
   await screenshot('crossing')
   await page.waitForSelector('#racePanel')
   await page.keyboard.up('w')

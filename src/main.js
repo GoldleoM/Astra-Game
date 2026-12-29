@@ -18,7 +18,7 @@ import {car} from './svj'
 import {engine} from './audio'
 import {hud,effects,$} from './hud'
 import {timeTrial,clock} from './timeTrial'
-import {showroom,finishShot,gridShot} from './showroom'
+import {showroom,finishShot,gridShot,finishCuts,finishSpeed} from './showroom'
 import {ghostScene} from './ghost'
 import {fork} from './streets'
 
@@ -40,7 +40,7 @@ async function main(){
   const race=timeTrial(),showGhost=ghostScene(scene,player)
   const lobby=showroom(player,camera)
   race.select(+$('raceLength').value)
-  let victory=0,finishSide=1
+  let victory=0,finishSide=1,finishCut=-1
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   $('traffic').onchange=()=>{
     if(race.active&&+$('traffic').value<18)$('traffic').value='18'
@@ -294,13 +294,14 @@ async function main(){
   addEventListener('blur',()=>{keys.clear();if(victory)raceMenu();else if((s.speed>0||race.active)&&!paused)menu(true)})
   const display=$('stats')
   function draw(realDt,replay=false){
-    const slow=victory?.12:slowFactor(s),dt=realDt*slow
+    const slow=victory?(reduced.matches?.12:finishSpeed(victory)):slowFactor(s),dt=realDt*slow
     if(victory){
       victory+=realDt
       const offset=s.x-Math.sign(s.x)*fork(s.d),side=Math.sign(s.x)
       s.d+=s.speed*dt*Math.cos(s.yaw)
       s.x=side*fork(s.d)+offset
       for(const wheel of s.wheels)wheel.angle-=s.speed*dt/wheel.radius
+      cars.step(s,dt,true,true)
     }
     const n=Math.max(1,Math.ceil(dt*180))
     for(let i=0;i<n&&!lobby.active&&!victory;i++){
@@ -312,20 +313,29 @@ async function main(){
     }
     if(!victory&&race.phase==='finished'&&!paused){
       finishSide=s.x<Math.sign(s.x)*fork(s.d)?1:-1
-      victory=.001;keys.clear();input.stop();phone.stop();post.reset()
+      victory=.001;finishCut=-1;keys.clear();input.stop();phone.stop()
       $('photoFinish').hidden=false;$('hud').hidden=true
       $('photoFinish').querySelector('strong').textContent=placeName().toUpperCase()+' PLACE'
       $('photoFinish').querySelector('span').textContent=race.length/1000+' KM  /  '+clock(race.time)
+    }
+    if(victory){
+      const cut=reduced.matches?2:victory<finishCuts[1]?0:victory<finishCuts[2]?1:2
+      if(cut!==finishCut){
+        finishCut=cut
+        post.reset()
+        $('photoFinish').dataset.cut=String(cut)
+        if(!mute)audio.finish(cut,finishSide)
+      }
     }
     const clap=rain.step(dt,weather)
     const now=performance.now()
     cinema.step(s,now,lobby.active||race.active||paused||keys.size||pad.busy)
     if(!lobby.active&&!cinema.active)hud(s,race)
-    audio.update(s,lobby.active||paused||mute,slow,weather*.5,clap)
+    audio.update(s,lobby.active||paused||mute,slow,weather*.5,clap,!!victory)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
-    post.boost.value=boostKick
+    post.boost.value=boostKick*(victory?slow:1)
     accumulated+=dt
     if(replay&&post.pending&&race.phase!=='finished'){if(post.present())generated++;return}
     const visualDt=accumulated
@@ -343,21 +353,21 @@ async function main(){
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
     if(lobby.active)lobby.place(s,visualDt)
     else if(race.phase==='grid')gridShot(camera,player,s,race.time)
-    else if(victory&&!reduced.matches)finishShot(camera,player,s,victory,finishSide)
+    else if(victory&&!reduced.matches)finishShot(camera,player,s,victory,finishSide,finishCut)
     else cinema.place(s,now)
     cars.show(s)
     showGhost(race,s,camera,visualDt)
-    post.motion(s,visualDt)
+    post.motion(s,victory?realDt:visualDt)
     wake(s,player.root,visualDt,route===3,rh)
     tracks.update(s,camera,visualDt)
     rain.draw(s,quality,rw,rh)
     gravel(s,player.root,visualDt,quality)
     sun(player.root.position.x,quality,route===3,s.d,time,s.chase)
     probe(s.speed>0||dirty||trippy,quality)
-    post.render(s.speed,trippy,time,surge,s.d,player.root)
+    post.render(victory?s.speed*slow:s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
     if(post.pending)generated++
-    if(victory>(reduced.matches?1.25:2.55))raceMenu()
+    if(victory>(reduced.matches?1.25:finishCuts.at(-1)))raceMenu()
   }
   function loop(now){
     const elapsed=Math.min(.09,Math.max(0,(now-last)*.001))

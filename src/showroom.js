@@ -1,6 +1,5 @@
 import * as T from 'three'
 import {neonColor} from './underlights'
-import {clamp} from './world'
 
 const $=id=>document.getElementById(id)
 const lacquer=[
@@ -113,14 +112,37 @@ export function gridShot(camera,player,s,t){
   camera.updateProjectionMatrix()
 }
 
-// After crossing, track the winning moment separately from the timed run.
-export function finishShot(camera,player,s,t,side){
-  const u=clamp(t/2.55,0,1),ease=u*u*(3-2*u)
-  const a=side*(.32+2.05*ease)-s.yaw
-  const distance=6.5+1.35*Math.sin(Math.PI*u)+Math.max(0,1.3-camera.aspect)*4.8
+// Cuts and time ramps run on real time, independently of the frozen lap clock.
+export const finishCuts=[0,.58,1.53,3.4]
+export function finishSpeed(t){
+  const smooth=T.MathUtils.smoothstep
+  return .037+.36*(1-smooth(t,0,.26))+.23*smooth(t,1.28,1.57)*(1-smooth(t,1.57,1.85))+.53*smooth(t,2.85,3.4)
+}
+export function finishShot(camera,player,s,t,side,cut){
+  const u=T.MathUtils.clamp((t-finishCuts[cut])/(finishCuts[cut+1]-finishCuts[cut]),0,1)
+  const ease=1-(1-u)**3
+  let angle,distance,height,focus,roll,fov
+  if(cut===0){
+    // Trackside flyby. The car sweeps past the lens as time drops away.
+    angle=2.19-1.04*ease;distance=5.5+.8*ease;height=.44+.52*u
+    focus=.45-.76*u;roll=.065-.12*u;fov=43-9*ease
+  }else if(cut===1){
+    // Tight rear three-quarter, skimming past the spinning wheel.
+    angle=.41+.61*u;distance=4.35+.82*u;height=.59+.55*u*u
+    focus=-1.27+.95*u;roll=-.054+.071*u;fov=39-4*u
+  }else{
+    // Snap to the nose, then pull away as the exhaust comes back up.
+    angle=2.32+.48*ease;distance=5.85+1.3*ease+2.1*u**6
+    height=.54+.78*ease+.57*u**5;focus=.4-.33*u
+    roll=.052*(1-ease);fov=42-12*ease+6*u**6
+  }
+  const a=side*angle-s.yaw
+  distance*=Math.max(1,1.44/camera.aspect)
+  const x=player.root.position.x
   player.root.visible=true
-  camera.position.set(player.root.position.x+Math.sin(a)*distance,1.18+1.13*(1-u),Math.cos(a)*distance)
-  camera.lookAt(player.root.position.x,.74,0)
-  camera.fov=46-7*ease
+  camera.position.set(x+Math.sin(a)*distance,height,Math.cos(a)*distance)
+  camera.lookAt(x+Math.sin(s.yaw)*focus,cut===2?.19:.58,-Math.cos(s.yaw)*focus)
+  camera.rotateZ(roll*side)
+  camera.fov=fov
   camera.updateProjectionMatrix()
 }
