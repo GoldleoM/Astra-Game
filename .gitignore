@@ -19,4 +19,15 @@ assets/fashion.glb
 assets/walk.glb
 assets/audio/loop_*.wav
 assets/audio/*.mp3
+# Retired alpine source assets, excluded from the city build
+/assets/snow_02_*.jpg
+/assets/bark_willow_02_Diffuse_2k.jpg
+/assets/rock_face_03_*.jpg
+/assets/winter.hdr
+/assets/vista.png
+/assets/bough.png
+/assets/track.webp
+/src/banks.js
+/src/forest.js
+/src/snow.js
 
