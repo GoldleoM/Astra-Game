@@ -203,6 +203,46 @@ select{background:#233348;padding:6px;border-radius:4px}
 #racePanel #raceBack,#resultHome{justify-content:center}
 #racePanel #lengthRow select{min-width:106px}
 #overlay select:disabled{opacity:.55}
+#racePanel.results{width:min(94vw,680px);padding:22px 28px}
+.results #raceActions{display:flex;gap:10px}
+.results #raceActions button{margin:0;justify-content:center;padding-inline:6px}
+.results #raceActions kbd{display:none}
+.results #raceInfo{margin:12px 0;font-size:14px}
+#racePanel.results h1{margin:5px 0 12px}
+#leaderboard{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font:19px Dial}
+#leaderboard th{color:#97bdcf;letter-spacing:1.7px;text-transform:uppercase;font:11px Barlow}
+#leaderboard :is(th,td){padding:9px 6px;border-bottom:1px solid #93cdf525}
+#leaderboard :is(th,td):nth-last-child(-n+2){text-align:right}
+#leaderboard td:last-child{color:#bdd4e8}
+#leaderboard td:nth-child(3){font:14px Barlow;color:#dae6f4}
+#leaderboard svg{width:46px;margin-right:8px;vertical-align:middle}
+#leaderboard .you{background:linear-gradient(90deg,#ff701e4a,#ff701e12);box-shadow:inset 3px 0 var(--orange)}
+#leaderboard .you td:first-child,#leaderboard .you td:nth-child(2){color:#ffac74}
+#leaderboard .pb td:nth-child(2){color:#65faff}
+@media(max-width:630px){
+  #racePanel.results{padding:18px 12px}
+  #leaderboard{font-size:clamp(14px,4.4vw,18px)}
+  #leaderboard :is(th,td){padding:10px 3px}
+  #leaderboard th{font-size:10px;letter-spacing:.5px}
+  #leaderboard td:nth-child(3){font:13px Dial}
+  #leaderboard svg{width:28px;margin-right:3px}
+  #leaderboard td span{display:none}
+  .results #raceActions{gap:5px}
+  #racePanel.results button{font-size:14px;padding-inline:2px}
+}
+@media(max-height:610px) and (min-width:631px){
+  #overlay #racePanel.results{max-height:96dvh;padding:12px 18px;display:grid;grid-template-columns:1fr 2.55fr;column-gap:18px;align-content:center}
+  #racePanel.results[hidden]{display:none}
+  .results #raceKicker{font-size:10px;letter-spacing:.9px}
+  .results #raceTimes{display:block;padding:4px 0}
+  .results #raceTimes strong{font-size:21px;margin:0}
+  .results #raceInfo{font-size:12px;line-height:1.25;margin:7px 0}
+  .results #leaderboard{grid-column:2;grid-row:1/5;font-size:17px}
+  #leaderboard :is(th,td){padding:5px 3px}
+  #leaderboard td span{display:none}
+  #leaderboard svg{width:36px;margin-right:4px}
+  .results #raceActions{grid-column:1/-1;margin-top:8px}
+}
 #photoFinish{display:grid;align-content:end;justify-items:center;padding-bottom:11vh;
   background:radial-gradient(ellipse,transparent 48%,#01071585);text-shadow:0 4px 20px #021329}
 #photoFinish:not([data-cut="2"])>*{visibility:hidden}
@@ -215,7 +255,14 @@ select{background:#233348;padding:6px;border-radius:4px}
 @keyframes arrive{from{opacity:0;transform:translateX(-14%) scale(1.65)}70%{transform:scale(.96)}}
 @keyframes exposure{from{background-color:#c8f3ff8a}to{background-color:transparent}}
 @keyframes snap{from{background-color:#07122aad}to{background-color:transparent}}
+@keyframes outOfFocus{from{backdrop-filter:blur(0);background-color:transparent}}
+@keyframes settle{from{opacity:0;transform:translateY(18px) scale(.976)}}
+@keyframes dissolve{to{opacity:0;visibility:hidden}}
+#photoFinish.leaving{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
+  #overlay.revealing{animation:outOfFocus .62s ease-in-out}
+  #overlay.revealing #racePanel{animation:settle .52s .12s cubic-bezier(.2,.75,.18,1) backwards}
+  #photoFinish[data-cut].leaving{visibility:visible;animation:dissolve .39s ease-out forwards}
   #photoFinish[data-cut="0"],#photoFinish[data-cut="2"]{animation:exposure .23s ease-out}
   #photoFinish[data-cut="1"]{animation:snap .15s ease-out}
   #photoFinish[data-cut="2"] strong{animation:arrive .32s ease-out}

@@ -128,6 +128,7 @@ async function main(){
   const prismBox=$('toggles').querySelector('[data-prism]')
   function menu(open,tune=false){
     if(race.phase==='finished'&&!open){freeDrive();return}
+    $('overlay').classList.remove('revealing')
     cinema.wake()
     document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
     post.reset();accumulated=0;frames=baseFrames=0;start=performance.now()
@@ -147,11 +148,17 @@ async function main(){
     last=performance.now()
   }
   function raceMenu(){
-    victory=0;$('photoFinish').hidden=true
+    victory=0
     const finished=race.phase==='finished'
     menu(true)
+    $('overlay').classList.toggle('revealing',finished)
+    $('photoFinish').classList.toggle('leaving',finished)
+    $('photoFinish').hidden=!finished
     $('mainPanel').hidden=true;$('racePanel').hidden=false
     $('racePanel').scrollTop=0
+    $('racePanel').classList.toggle('results',finished)
+    $('leaderboard').hidden=!finished
+    if(finished)showStandings()
     $('lengthRow').hidden=finished
     $('resultHome').hidden=!finished
     $('raceKicker').textContent='NEON HARBOR   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
@@ -160,24 +167,38 @@ async function main(){
     $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
     raceDetails()
     $('raceStart').firstElementChild.textContent=finished?'Race again':'Start race'
-    $('raceBack').textContent=finished?'Return to free drive':'Back'
+    $('raceBack').textContent=finished?'Free drive':'Back'
     $('raceStart').focus({preventScroll:true})
   }
   const placeName=()=>['','1st','2nd','3rd','4th','5th'][race.place]
+  function showStandings(){
+    const body=$('leaderboard').tBodies[0]
+    body.replaceChildren()
+    const leader=race.standings[0].finish
+    for(const [i,driver] of race.standings.entries()){
+      const row=body.insertRow()
+      if(driver.player)row.className='you'
+      if(driver.isBest)row.className='pb'
+      row.insertCell().textContent=i+1
+      row.insertCell().textContent=driver.name
+      const car=row.insertCell()
+      car.style.setProperty('--paint',driver.color||'#'+player.orange.color.getHexString())
+      car.innerHTML='<svg aria-hidden="true" viewBox="0 0 100 30"><path fill="var(--paint)" stroke="#ffffff75" d="M2 21 5 11 18 10 37 4 55 4 77 13 94 17 99 23 95 25H5Z"/><path fill="#0a1724" d="M30 11 39 6H54L69 13Z"/><g fill="#061125" stroke="#8b9eb0" stroke-width="2"><circle cx="21" cy="22" r="7"/><circle cx="78" cy="22" r="7"/></g></svg><span>Aventador </span>SVJ'
+      row.insertCell().textContent=driver.finish==null?'DNF':clock(driver.finish)
+      const gap=Math.round(driver.finish*1000)-Math.round(leader*1000)
+      row.insertCell().textContent=!i||driver.finish==null?'—':'+'+(gap/1000).toFixed(3)
+    }
+  }
   function raceDetails(){
     $('raceBest').textContent=race.best===null?'—':clock(race.best)
     let message
     if(race.phase==='finished'){
       message=race.improved?'New personal best! ':race.rank?'New top-four time. ':'Your top four are unchanged. '
-      message+=race.temporary?'Replay saved for this session only.':race.count+' / 4 replays on your next grid.'
+      message+=race.temporary?'Run saved for this session only.':race.count+' / 4 runs saved for this distance.'
     }else{
-      const cpu=4-race.count
       const level=$('difficulty').selectedOptions[0].textContent
-      const grid=['You']
-      if(cpu)grid.push(cpu+' CPU ('+level+')')
-      if(race.count)grid.push('Best Ghost')
-      if(race.count>1)grid.push((race.count-1)+(race.count===2?' replay':' replays'))
-      message=grid.join(' + ')+'. '+(race.count?'Chase your fastest run in cyan. ':'Your top four runs replace CPU drivers. ')
+      message=(race.count?'You + Best Ghost + 3 CPU':'You + 4 CPU')+' ('+level+'). '
+      message+=race.count>1?'Only the cyan ghost is non-contact. Other saved runs guide CPU drivers. ':'Your fastest run becomes the cyan Best Ghost. '
       message+='Light traffic or higher. No police.'
     }
     $('raceInfo').textContent=message
@@ -314,6 +335,7 @@ async function main(){
     if(!victory&&race.phase==='finished'&&!paused){
       finishSide=s.x<Math.sign(s.x)*fork(s.d)?1:-1
       victory=.001;finishCut=-1;keys.clear();input.stop();phone.stop()
+      $('photoFinish').classList.remove('leaving')
       $('photoFinish').hidden=false;$('hud').hidden=true
       $('photoFinish').querySelector('strong').textContent=placeName().toUpperCase()+' PLACE'
       $('photoFinish').querySelector('span').textContent=race.length/1000+' KM  /  '+clock(race.time)
@@ -331,7 +353,9 @@ async function main(){
     const now=performance.now()
     cinema.step(s,now,lobby.active||race.active||paused||keys.size||pad.busy)
     if(!lobby.active&&!cinema.active)hud(s,race)
-    audio.update(s,lobby.active||paused||mute,slow,weather*.5,clap,!!victory)
+    const end=reduced.matches?1.25:finishCuts.at(-1)
+    const fade=T.MathUtils.smoothstep(victory,end-.49,end)
+    audio.update(s,lobby.active||paused||mute,slow,weather*.5,clap,!!victory,1-fade)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
@@ -353,7 +377,7 @@ async function main(){
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
     if(lobby.active)lobby.place(s,visualDt)
     else if(race.phase==='grid')gridShot(camera,player,s,race.time)
-    else if(victory&&!reduced.matches)finishShot(camera,player,s,victory,finishSide,finishCut)
+    else if(race.phase==='finished'&&!reduced.matches)finishShot(camera,player,s,victory||end,finishSide,victory?finishCut:2)
     else cinema.place(s,now)
     cars.show(s)
     showGhost(race,s,camera,visualDt)
@@ -367,7 +391,7 @@ async function main(){
     post.render(victory?s.speed*slow:s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
     if(post.pending)generated++
-    if(victory>(reduced.matches?1.25:finishCuts.at(-1)))raceMenu()
+    if(victory>end)raceMenu()
   }
   function loop(now){
     const elapsed=Math.min(.09,Math.max(0,(now-last)*.001))

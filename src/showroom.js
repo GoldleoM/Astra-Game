@@ -116,7 +116,7 @@ export function gridShot(camera,player,s,t){
 export const finishCuts=[0,.58,1.53,3.4]
 export function finishSpeed(t){
   const smooth=T.MathUtils.smoothstep
-  return .037+.36*(1-smooth(t,0,.26))+.23*smooth(t,1.28,1.57)*(1-smooth(t,1.57,1.85))+.53*smooth(t,2.85,3.4)
+  return .037+.36*(1-smooth(t,0,.26))+.23*smooth(t,1.28,1.57)*(1-smooth(t,1.57,1.85))+.41*smooth(t,2.42,2.93)*(1-smooth(t,2.93,3.4))
 }
 export function finishShot(camera,player,s,t,side,cut){
   const u=T.MathUtils.clamp((t-finishCuts[cut])/(finishCuts[cut+1]-finishCuts[cut]),0,1)
@@ -132,9 +132,10 @@ export function finishShot(camera,player,s,t,side,cut){
     focus=-1.27+.95*u;roll=-.054+.071*u;fov=39-4*u
   }else{
     // Snap to the nose, then pull away as the exhaust comes back up.
-    angle=2.32+.48*ease;distance=5.85+1.3*ease+2.1*u**6
-    height=.54+.78*ease+.57*u**5;focus=.4-.33*u
-    roll=.052*(1-ease);fov=42-12*ease+6*u**6
+    const pull=T.MathUtils.smoothstep(u,.49,1)
+    angle=2.32+.48*ease;distance=5.85+1.3*ease+1.65*pull
+    height=.54+.78*ease+.52*pull;focus=.4-.33*ease
+    roll=.052*(1-ease);fov=42-12*ease+4*pull
   }
   const a=side*angle-s.yaw
   distance*=Math.max(1,1.44/camera.aspect)

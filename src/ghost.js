@@ -133,7 +133,7 @@ function replayCar(player,driver){
     g.textAlign='center';g.font='italic 900 43px Arial';g.fillText(driver.name,192,55)
   })}))
   tag.position.y=1.85;root.add(tag)
-  return {root,place(g,s,camera,race,dt,shown){
+  return {root,place(g,s,camera,race,dt){
     const z=s.d-g.d
     // Stage replays in their own grid slots, then blend onto the recorded line.
     const grid=g.cpu?0:1-T.MathUtils.smoothstep(race.time,0,1.4)
@@ -144,14 +144,7 @@ function replayCar(player,driver){
     const gap=Math.hypot(z,root.position.x-center(s.d)-s.x)
     opacity.value=clamp((range-2.4)/2.4,0,1)*clamp((gap-.15)/1.7,.17,1)
     root.visible=!g.finished&&range<225&&opacity.value>.01
-    // Replays can share a racing line. Keep the player and the faster run
-    // visible instead of drawing solid bodywork through another car.
-    if(root.visible&&!g.cpu&&!g.isBest){
-      const overlaps=p=>Math.abs(z-p.z)<4.4&&Math.abs(x-p.x)<1.95
-      if(overlaps({x:center(s.d)+s.x,z:0})||shown.some(overlaps))root.visible=false
-    }
     if(!root.visible)return
-    if(!g.cpu)shown.push(root.position)
     fire(g,dt)
     for(const part of details)part.visible=range<45
     body.rotation.set(g.pitch,0,g.roll)
@@ -182,14 +175,13 @@ export function ghostScene(scene,player){
       return
     }
     start.place(s.d);finish.place(s.d,race.length)
-    const shown=[]
     for(const driver of race.field){
       if(!cache.has(driver.name)){
         const car=replayCar(player,driver)
         scene.add(car.root)
         cache.set(driver.name,car)
       }
-      cache.get(driver.name).place(driver,s,camera,race,dt,shown)
+      cache.get(driver.name).place(driver,s,camera,race,dt)
     }
   }
 }

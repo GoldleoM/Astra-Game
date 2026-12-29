@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {timeTrial,clock} from '../src/timeTrial.js'
+import {center} from '../src/world.js'
 
 // Use a linear run to verify substep finish timing and distance interpolation.
 let saved
@@ -17,30 +18,50 @@ const run=(race,v)=>{
   }
   assert.equal(race.phase,'finished')
   assert.equal(clock(race.time),clock(race.length/v))
+  assert.equal(race.standings.length,5)
+  assert.ok(race.standings.every((o,i,a)=>Number.isFinite(o.finish)&&(!i||a[i-1].finish<=o.finish)))
+  assert.ok(race.standings[race.place-1].player)
 }
 const trial=timeTrial()
 for(const [i,v] of [39,25,50,40].entries()){
   run(trial,v)
   assert.equal(trial.count,i+1)
-  assert.equal(trial.field.filter(o=>o.cpu).length,4-i)
+  assert.equal(trial.field.filter(o=>o.cpu).length,i?3:4)
+  assert.equal(trial.field.filter(o=>o.line).length,Math.max(0,i-1))
   assert.equal(trial.field.filter(o=>o.isBest).length,Math.min(1,i))
 }
 const first=saved
 run(trial,22)
 assert.equal(saved,first)
-assert.equal(trial.field.filter(o=>o.cpu).length,0)
+assert.equal(trial.field.filter(o=>o.cpu).length,3)
 run(trial,45)
 assert.notEqual(saved,first)
 const replay=timeTrial()
 replay.start({...car,d:0})
 assert.equal(replay.best,80)
-assert.deepEqual(replay.field.map(c=>c.finish),[80,88.889,100,102.564])
+assert.deepEqual(replay.field.map(c=>c.finish??c.sourceTime),[80,88.889,100,102.564])
 assert.deepEqual(replay.field.map(c=>c.name),['BEST GHOST','RUN 02','RUN 03','RUN 04'])
 assert.deepEqual(replay.field.filter(c=>c.isBest).map(c=>c.finish),[80])
 replay.ready(3)
 replay.step({...car,d:0},.125)
 assert.equal(replay.ghost.d,6.25)
 assert.equal(replay.ghost.x,14.0025)
+// The same driver loses time to a side impact and recovers under its own
+// power. The cyan replay continues at the original time on both grids.
+const control=timeTrial()
+control.start({...car,d:0})
+control.ready(3);control.step({...car,d:0},.125)
+const away={...car,d:0}
+for(let i=0;i<600;i++){control.step(away,1/120);replay.step(away,1/120)}
+const rival=replay.field[1]
+const impact={...car,yaw:rival.yaw,d:rival.d,x:rival.x-center(rival.d)-1.78,forward:rival.speed,
+  sideSpeed:13,omega:0,hit:0,crashPulse:0,rollRate:0,pitchRate:0}
+replay.step(impact,1/120);control.step(away,1/120)
+assert.ok(impact.crashPulse>0&&rival.contact>0)
+for(let i=0;i<240;i++){control.step(away,1/120);replay.step(away,1/120)}
+assert.equal(replay.ghost.d,control.ghost.d)
+assert.ok(rival.speed>0&&rival.contact===0)
+assert.ok(Math.abs(rival.x-control.field[1].x)>.1||Math.abs(rival.d-control.field[1].d)>.1)
 replay.leave()
 replay.select(6000)
 assert.equal(replay.count,0)
@@ -125,7 +146,22 @@ try{
   await page.waitForSelector('#racePanel')
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
+  assert.ok(await page.locator('#overlay').evaluate(el=>el.classList.contains('revealing')))
+  await page.waitForTimeout(700)
+  await page.waitForSelector('#photoFinish',{state:'hidden'})
   await screenshot('result')
+  assert.equal(await page.locator('#leaderboard tbody tr').count(),5)
+  assert.equal(await page.locator('#leaderboard tr.you td:nth-child(4)').textContent(),await page.textContent('#raceScore strong'))
+  for(const [width,height] of [[390,844],[844,390]]){
+    await page.setViewportSize({width,height})
+    await page.waitForTimeout(240)
+    await screenshot('result-'+width)
+    assert.ok(await page.evaluate(()=>{
+      const panel=document.querySelector('#racePanel')
+      return panel.scrollWidth<=panel.clientWidth+1&&panel.scrollHeight<=panel.clientHeight+1
+    }))
+  }
+  await page.setViewportSize({width:1366,height:768})
   const best=await page.evaluate(()=>testDrive.race.best)
   assert.ok(best>1)
   await page.reload({timeout:90000})
@@ -163,7 +199,7 @@ try{
   await page.reload({timeout:90000})
   await ready()
   await page.click('#startRace')
-  assert.match(await page.textContent('#raceInfo'),/You \+ Best Ghost \+ 3 replays/)
+  assert.match(await page.textContent('#raceInfo'),/You \+ Best Ghost \+ 3 CPU/)
   await page.click('#raceStart')
   await page.waitForSelector('#raceBar b.best',{state:'attached'})
   assert.equal(await page.locator('#raceBar b.best').count(),1)
@@ -172,7 +208,7 @@ try{
     return race.field.every((o,i)=>{
       const root=scene.getObjectByName(i?o.name:'Best ghost')
       const parts=root.children[0].children
-      return root.visible&&o.finish>=race.best&&!!o.isBest===(i===0)&&
+      return root.visible&&(i?o.cpu&&o.sourceTime>=race.best:o.finish===race.best)&&!!o.isBest===(i===0)&&
         (i?parts.some(m=>m.material?.isMeshPhysicalMaterial):parts.some(m=>m.material?.isShaderMaterial))
     })
   }))

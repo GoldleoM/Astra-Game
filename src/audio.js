@@ -136,11 +136,11 @@ export function engine(){
       layer(thump,gain,.006,duration)
     }
   }
-  function update(s,mute,slow,weather=0,clap=0,finishing=false){
+  function update(s,mute,slow,weather=0,clap=0,finishing=false,levelScale=1){
     if(!wind)return
     const t=ctx.currentTime
     const ramp=(param,value,k=.052)=>param.setTargetAtTime(value,t,k)
-    ramp(out.gain,mute?0:volume,.018)
+    ramp(out.gain,mute?0:volume*levelScale,.018)
     const speed=Math.min(1,s.speed/72)
     const revs=Math.max(0,Math.min(1,(s.rpm-.12)/.855))
     // Blend the per-gear rev sweep with a continuous speed layer. Higher

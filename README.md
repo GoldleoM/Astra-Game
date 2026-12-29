@@ -6,9 +6,9 @@
 
 **Start race** puts five cars on the grid. Choose 4, 6, 8 or 12 km. Hold the throttle through the countdown. Both roads count toward the finish. The first race at each distance has four CPU opponents. Choose Easy, Medium (default) or Hard in **Settings** before a race. Traffic stays at Light or above and police are disabled.
 
-Each finish fills a replay slot for that distance until you have four. The game then keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. The other replays appear as painted cars labeled Run 02 through Run 04. All replays follow recorded positions and can pass through cars. CPU rivals can make contact, choose passing lanes and use nitro. The clock stops when you cross the stripe, before the finish camera plays. Press **R** to restart a race or pause to return to free drive.
+Each distance keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. It can pass through cars. The remaining three slots are physical CPU drivers. As you save more runs, these drivers use your recorded speed, lane choices and nitro as a guide. The drivers labeled Run 02 through Run 04 can still pass, collide and lose time. The clock stops at the stripe before the finish camera plays. Press **R** to restart a race or pause to return to free drive.
 
-The finish cuts from a trackside flyby to a slow-motion rear close-up and a front tracking shot. Press **Enter**, **Space** or **Escape** to skip to results. A reduced-motion system preference keeps your driving view instead.
+The finish cuts from a trackside flyby to a slow-motion rear close-up and a front tracking shot. Press **Enter**, **Space** or **Escape** to skip to results. A reduced-motion system preference keeps your driving view instead. The leaderboard shows all five drivers, cars, finish times and gaps to the winner. CPU drivers still on course finish in a fast-forward simulation with existing traffic continuing in its lanes.
 
 **Customize vehicle** lets you drag to orbit your car, pick body paint and set the neon underlights. Colors and ghosts are saved locally in this browser. Clearing site data removes them. The public and offline copies have separate records.
 

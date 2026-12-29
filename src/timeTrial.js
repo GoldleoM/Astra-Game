@@ -1,6 +1,6 @@
 // Record poses in road coordinates. Playback is driven by race time, independent
 // of refresh rate, frame generation, steering changes and the floating origin.
-import {cpuDriver,advanceField} from './racers.js'
+import {cpuDriver,advanceField,finishField} from './racers.js'
 export const lengths=[4000,6000,8000,12000]
 const maxSamples=12000
 const ms=t=>Math.round(t*1000)
@@ -15,12 +15,12 @@ function pose(s,t,d=s.d){
 function valid(samples,lengthM){
   return Array.isArray(samples)&&samples.length>=2&&samples.length<=maxSamples+1&&
     samples.every((p,i)=>Array.isArray(p)&&p.length===9&&p.every(Number.isSafeInteger)&&
-      (i?p[0]>samples[i-1][0]:p[0]===0&&p[1]===0)&&Math.abs(p[2])<100000)&&
+      (i?p[0]>samples[i-1][0]:p[0]===0&&p[1]===0)&&p[1]<=ms(lengthM)&&Math.abs(p[2])<100000)&&
     samples.at(-1)[1]===ms(lengthM)
 }
-function playback(samples,slot){
+function playback(samples){
   let cursor=0
-  const ghost={slot,isBest:slot===0,name:slot?'RUN 0'+(slot+1):'BEST GHOST',color:['#65faff','#ff71db','#af9dff','#83ffd1'][slot],
+  const ghost={slot:0,isBest:true,name:'BEST GHOST',color:'#65faff',
     finish:samples.at(-1)[0]/1000,update(time){
       const t=Math.max(0,1000*time)
       while(cursor+2<samples.length&&samples[cursor+1][0]<=t)cursor++
@@ -37,7 +37,7 @@ function playback(samples,slot){
 
 export function timeTrial(){
   const memory=new Map()
-  let recording,interval,previousD,cpus=[],ghosts=[]
+  let recording,interval,previousD,cpus=[],ghost
   const key=()=> 'astra.grid.harbor.'+race.length+'.v2'
   const times=()=>memory.get(race.length)
   const race={
@@ -45,7 +45,7 @@ export function timeTrial(){
     get active(){return race.phase!=='free'},
     get best(){return times().runs[0]?.at(-1)[0]/1000||null},
     get count(){return times().runs.length},
-    get ghost(){return ghosts[0]},
+    get ghost(){return ghost},
     get temporary(){return times().temporary},
     select(length){
       if(race.active||!lengths.includes(length))return
@@ -59,15 +59,17 @@ export function timeTrial(){
       memory.set(length,{runs,temporary:false})
     },
     start(s,level=1){
-      race.phase='grid';race.time=-3;race.improved=false;race.place=1
+      race.phase='grid';race.time=-3;race.improved=false;race.place=1;race.standings=null
       race.previousBest=race.best;race.rank=0
       recording=[pose(s,0)];interval=.05;previousD=0
-      ghosts=times().runs.map(playback)
-      cpus=Array.from({length:4-ghosts.length},(_,i)=>cpuDriver(i+ghosts.length,level))
-      race.field=[...ghosts,...cpus]
+      const {runs}=times()
+      ghost=runs.length?playback(runs[0]):null
+      cpus=[]
+      for(let slot=ghost?1:0;slot<4;slot++)cpus.push(cpuDriver(slot,level,runs[slot]))
+      race.field=ghost?[ghost,...cpus]:cpus
     },
     leave(){
-      race.phase='free';recording=null;ghosts=[];cpus=[];race.field=[]
+      race.phase='free';recording=null;ghost=null;cpus=[];race.field=[]
     },
     ready(dt){
       if(race.phase==='finished')return 0
@@ -88,6 +90,9 @@ export function timeTrial(){
         if(recording.at(-1)[0]===ms(race.time))recording.pop()
         recording.push(pose(s,race.time,race.length))
         race.phase='finished'
+        race.standings=[{player:true,name:'YOU',finish:race.time},...race.field.map(o=>({...o}))]
+        finishField(race.standings,fleet,race.time,race.length)
+        race.standings.sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity))
         race.improved=!race.best||race.time<race.best
         const board=times()
         board.runs.push(recording)
@@ -106,7 +111,7 @@ export function timeTrial(){
         }
         previousD=s.d
       }
-      for(const g of ghosts)g.update(race.time)
+      ghost?.update(race.time)
       race.place=1
       for(const o of race.field){
         if(race.phase==='finished'?o.finish<race.time:o.finished||o.d>s.d)race.place++
