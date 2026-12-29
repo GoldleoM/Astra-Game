@@ -13,6 +13,7 @@ try{
  page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,800))})
  await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
  await page.waitForFunction(()=>window.testDrive,null,{timeout:60000})
+ await page.click('#endless')
  await page.keyboard.press('g')
  await page.selectOption('#quality','Extreme')
  if(baseline)await page.check('#framegen')

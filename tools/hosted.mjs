@@ -19,6 +19,7 @@ try{
  await page.goto(process.argv[2]||'https://game.test/',{timeout:90000,waitUntil:'domcontentloaded'})
  try{
    await page.waitForSelector('#loading',{state:'hidden',timeout:90000})
+   await page.click('#endless')
    console.log('Ready after',Date.now()-start,'ms')
    assert.equal(await page.inputValue('#weather'),'2')
    assert.equal(await page.locator('#route').count(),0)

@@ -5,11 +5,33 @@
 <style>/*STYLE*/</style></head>
 <body>
 <canvas id="game" aria-label="Astra night drive"></canvas>
+<div id="showroom" hidden>
+<div id="showcase">
+<div id="wordmark"><svg viewBox="0 0 64 42" aria-hidden="true"><path d="M4 40 33 2h13L14 40zM20 40 48 7l15 33H30l8-10h10l-5-4-5 6-6 8z"/></svg>ASTRA</div>
+<div id="homeActions">
+<small>NEON HARBOR</small>
+<button id="startRace"><svg viewBox="0 0 24 24"><path d="M4 21V4h16v12H4"/><path fill="currentColor" stroke="none" d="M4 4h4v4H4zm8 0h4v4h-4zM8 8h4v4H8zm8 0h4v4h-4zM4 12h4v4H4zm8 0h4v4h-4z"/></svg>Start race</button>
+<button id="endless"><svg viewBox="0 0 24 24"><path d="M12 12C8 6 2 6 2 12s6 6 10 0 10-6 10 0-6 6-10 0Z"/></svg>Endless</button>
+<button id="customize"><svg viewBox="0 0 24 24"><path d="m13 4 7 7-8 8a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l8-8M7 2l6 6M3 13h15M20 16q-4 6 0 6t0-6Z"/></svg>Customize vehicle</button>
+<button id="homeSettings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.6"/><circle cx="15" cy="17" r="2.6"/></svg>Settings</button>
+</div>
+<div id="garage" hidden>
+<h2>Customize vehicle</h2>
+<div class="paintRow">Body paint <output id="paintName"></output></div>
+<div id="paintPalette" class="palette"></div>
+<div class="paintRow">Neon underlights <output id="glowName"></output></div>
+<div id="glowPalette" class="palette"></div>
+<button id="applyPaint">Done</button>
+</div>
+</div>
+<div id="orbitHint">↔ &nbsp; Drag to rotate</div>
+</div>
+<div id="photoFinish" hidden><small>FINISH</small><strong></strong><span></span></div>
 <div id="hud">
 <header>
 <div class="brand"><svg viewBox="0 0 64 42"><path d="M0 40 33 2h13L14 40zM20 40 48 7l15 33H30l8-10h10l-4-8-15 18z"/></svg><div><b>ASTRA</b><small>NIGHT RUN</small></div></div>
 <nav>
-<button id="ghostButton" title="Ghost Race · F" aria-label="Ghost Race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4h16v12H4"/><path fill="currentColor" stroke="none" d="M4 4h4v4H4zm8 0h4v4h-4zM8 8h4v4H8zm8 0h4v4h-4zM4 12h4v4H4zm8 0h4v4h-4z"/></svg><span>Ghost Race</span></button>
+<button id="ghostButton" title="Start race · F" aria-label="Start race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4h16v12H4"/><path fill="currentColor" stroke="none" d="M4 4h4v4H4zm8 0h4v4h-4zM8 8h4v4H8zm8 0h4v4h-4zM4 12h4v4H4zm8 0h4v4h-4z"/></svg><span>Race</span></button>
 <button hidden id="full" title="Fullscreen" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
 <button id="audio" title="Sound • M" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
 <button id="camera" title="Change camera • C" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M2 7h5l1.8-3h6.4L17 7h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
@@ -21,7 +43,7 @@
 <div id="event"></div>
 <div id="raceHUD" hidden>
 <div id="raceClock"><strong id="raceTime"></strong><span id="raceLeft"></span><span id="raceGap"></span>
-<div id="raceBar"><i></i><b></b></div></div>
+<div id="raceBar"><i></i><b></b><b></b><b></b><b></b></div></div>
 <div id="countdown" role="status" aria-live="polite"></div>
 </div>
 <div id="location"><canvas id="map" width="370" height="370"></canvas><div class="place"><b>Neon Harbor</b><span id="distance">0.00 KM</span></div></div>
@@ -37,8 +59,9 @@
 </div>
 <div id="overlay" hidden>
 <section id="racePanel" hidden>
-<small>NEON HARBOR &nbsp; / &nbsp; 1 KM</small>
+<small id="raceKicker">NEON HARBOR</small>
 <h1 id="raceTitle">Ghost Race</h1>
+<label id="lengthRow">Race distance<select id="raceLength"><option value="4000">4 km</option><option value="6000">6 km</option><option value="8000">8 km</option><option value="12000">12 km</option></select></label>
 <div id="raceTimes">
 <div id="raceScore" hidden><small>YOUR TIME</small><strong></strong></div>
 <div><small>PERSONAL BEST</small><strong id="raceBest"></strong></div>
@@ -46,6 +69,7 @@
 <p id="raceInfo"></p>
 <button id="raceStart"><span>Start race</span><kbd>Enter</kbd></button>
 <button id="raceBack">Back</button>
+<button id="resultHome" hidden>Main menu</button>
 </section>
 <section id="mainPanel">
 <small>ASTRA &nbsp; / &nbsp; ENDLESS DRIVE</small>
@@ -57,8 +81,10 @@
 <div id="toggles"></div>
 </div>
 <div id="controls">
-<button id="raceOption">Ghost Race <kbd>F</kbd></button>
+<button id="mainMenu">Main menu</button>
+<button id="raceOption">Start race <kbd>F</kbd></button>
 <button id="raceExit" hidden>Return to free drive</button>
+<label>CPU difficulty<select id="difficulty"><option value=".84">Easy</option><option value="1" selected>Medium</option><option value="1.18">Hard</option></select></label>
 <p id="installTip" hidden>For fullscreen on iPhone, open Astra in Safari. Tap Share → Add to Home Screen, enable Open as Web App and tap Add. Launch Astra from the new icon.</p>
 <label hidden id="vibeRow">Phone vibration <input id="vibe" type="checkbox" checked></label>
 <label>Driving pace <select id="pace"><option value="0">Sport</option><option value="40">City · 40 km/h</option><option value="15">Crawl · 15 km/h</option></select></label>
@@ -68,7 +94,7 @@
 <label>Steering assist <select id="assist"><option value="0">Off</option><option value="0.15" selected>Low</option><option value="0.5">Medium</option><option value="1">High</option></select></label>
 <label>Game volume <select id="volume"><option value="0">Off</option><option value=".35">35%</option><option value=".7">70%</option><option value="1" selected>100%</option></select></label>
 <label>Controller rumble <select id="rumble"><option value="0">Off</option><option value=".4">Light</option><option value=".8">Detailed</option><option value="1" selected>Full</option></select></label>
-<small>Hit 3 different cars to trigger a pursuit. Pull 800 m ahead for 10 seconds to escape. Police within 10 m for 10 seconds will bust you at any speed.</small>
+<small>Endless only · Hit 3 different cars to trigger a pursuit. Pull 800 m ahead for 10 seconds to escape. Police within 10 m for 10 seconds will bust you at any speed.</small>
 <small>Harbor Sprint · Drive in Sport on the left carriageway. When the gold rival passes, keep up under throttle for 2 seconds to race.</small>
 <small>Drift to bank up to 200% nitro. The extra charge shows in cyan.</small>
 <small>Hold brake at a stop for reverse</small>

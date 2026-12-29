@@ -2,7 +2,17 @@
 
 [Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 62 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
 
-## A first drive
+## Choose a drive
+
+**Start race** puts five cars on the grid. Choose 4, 6, 8 or 12 km. Hold the throttle through the countdown. Both roads count toward the finish. The first race at each distance has four CPU opponents. Choose Easy, Medium (default) or Hard in **Settings** before a race. Traffic stays at Light or above and police are disabled.
+
+Each finish fills a replay slot for that distance until you have four. The game then keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. The other replays appear as painted cars labeled Run 02 through Run 04. All replays follow recorded positions and can pass through cars. CPU rivals can make contact, choose passing lanes and use nitro. The clock stops when you cross the stripe, before the finish camera plays. Press **R** to restart a race or pause to return to free drive.
+
+**Customize vehicle** lets you drag to orbit your car, pick body paint and set the neon underlights. Colors and ghosts are saved locally in this browser. Clearing site data removes them. The public and offline copies have separate records.
+
+Drift to charge nitro beyond 100%. The cyan reserve lets you bank up to 200% total. Passive recharge fills the first tank only.
+
+## Endless
 
 Use **W** or the right trigger to accelerate. Neon Harbor starts in the left carriageway. Each direction has six 3.6-meter lanes. Stay left for the Quay or use the median opening at 30 to 102 meters to reach the covered Arcade. Arrows on that side point in the opposite direction. The city repeats this choice every 540 meters along a sequence of different curves.
 

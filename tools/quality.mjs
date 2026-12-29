@@ -10,6 +10,7 @@ try{
  page.on('console',e=>{if(e.type()==='error'){errors.push(e.text().slice(0,1500));console.log(errors.at(-1))}})
  await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
  await page.waitForFunction(()=>window.testDrive,null,{timeout:60000})
+ await page.click('#endless')
  await page.keyboard.press('t')
  await page.keyboard.press('h')
  await page.mouse.move(780,450)

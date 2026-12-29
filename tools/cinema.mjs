@@ -18,6 +18,7 @@ try{
   })
   await page.goto((process.argv[2]||pathToFileURL('index.html').href)+'?test',{timeout:90000})
   await page.waitForFunction(()=>window.testDrive,null,{timeout:90000})
+  await page.click('#endless')
   const idle=async()=>{
     await page.evaluate(()=>window.skip+=8050)
     await page.waitForFunction(()=>testDrive.cinema.active)

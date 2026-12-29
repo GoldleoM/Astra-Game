@@ -1,6 +1,6 @@
 // Planar rigid bodies. Positive yaw rotates the nose towards increasing x.
 // The normal impulse uses each body's effective mass at the contact point.
-import {clamp,center} from './world'
+import {clamp,center} from './world.js'
 export function resolveContact(s,c,ma=1620){
   const x=center(s.d)+s.x-c.x,z=s.d-c.d
   if(Math.abs(x)>5.5||Math.abs(z)>5.5)return

@@ -2,8 +2,11 @@ import * as T from 'three'
 import {enabled,fx} from './graphics'
 
 // Coordinates match the car mesh, with the nose pointing towards -Z.
+export const neonColor={value:new T.Color(-1,-1,-1)}
 export const neonTint=`
+  uniform vec3 neonColor;
   vec3 neonTint(float z){
+    if(neonColor.x>=0.)return neonColor;
     vec3 violet=vec3(.30,.011,1.);
     vec3 front=mix(vec3(.005,.62,1.),violet,smoothstep(-1.65,.43,z));
     return mix(front,vec3(.88,.005,.73),smoothstep(.85,2.81,z));
@@ -14,6 +17,7 @@ export function underlights(root,body,tex){
   body.add(strips)
   const tube=new T.BoxGeometry(1,1,1)
   const emitter=new T.ShaderMaterial({
+    uniforms:{neonColor},
     vertexShader:`varying float z;
       void main(){
         z=position.z*1.84+.12;
@@ -28,10 +32,12 @@ export function underlights(root,body,tex){
     rail.scale.set(.028,.012,1.84)
     strips.add(rail)
   }
+  const ends=[]
   for(const end of [-1,1]){
     const lens=new T.MeshBasicMaterial()
     if(end<0)lens.color.setRGB(.01,1.24,2.8)
     else lens.color.setRGB(2.3,.02,1.4)
+    ends.push([lens,lens.color.clone()])
     const bar=new T.Mesh(tube,lens)
     bar.position.set(0,.174,end<0?-1.98:1.84)
     bar.scale.set(1.36,.013,.023)
@@ -41,7 +47,7 @@ export function underlights(root,body,tex){
   // The light follows the wheels. Pavement grain stays fixed in world space.
   const uniforms={aggregate:{value:tex.aggregate},wet:{value:tex.rough},distanceRun:{value:0},intensity:{value:1},reflections:fx.f6}
   const spill=new T.Mesh(new T.PlaneGeometry(6.8,10.2).rotateX(-Math.PI/2),new T.ShaderMaterial({
-    uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{...uniforms,neonColor},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       varying vec2 local,street;
       uniform float distanceRun;
@@ -75,7 +81,11 @@ export function underlights(root,body,tex){
   spill.renderOrder=1
   root.add(spill)
   return (s,dt)=>{
-    strips.visible=spill.visible=enabled(0)
+    strips.visible=spill.visible=enabled(0)&&(neonColor.value.r<0||neonColor.value.getHex()!==0)
+    for(const [lens,base] of ends){
+      if(neonColor.value.r<0)lens.color.copy(base)
+      else lens.color.copy(neonColor.value).multiplyScalar(2.5)
+    }
     uniforms.distanceRun.value=s.d
     uniforms.intensity.value=T.MathUtils.damp(uniforms.intensity.value,s.boosting?1.5:1,11,dt)
   }

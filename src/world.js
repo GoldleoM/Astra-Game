@@ -1,4 +1,4 @@
-import {spine,tangent} from './streets'
+import {spine,tangent} from './streets.js'
 import * as T from 'three'
 export const {sin,cos,atan,abs,max,min,PI}=Math
 export const clamp=T.MathUtils.clamp

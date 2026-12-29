@@ -17,6 +17,7 @@ try{
   })
   await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
   await page.waitForFunction(()=>window.testDrive)
+  await page.click('#endless')
   await page.mouse.move(710,420)
   await page.mouse.down()
   await page.mouse.move(480,465,{steps:5})

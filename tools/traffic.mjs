@@ -10,6 +10,7 @@ try{
  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
  await page.goto((process.argv[2]||pathToFileURL(path.resolve('index.html')).href)+'?test',{timeout:90000})
  await page.waitForFunction(()=>window.testDrive,null,{timeout:90000})
+ await page.click('#endless')
  await page.keyboard.press('t')
  await page.keyboard.press('h')
  for(const n of [0,18,70,38]){

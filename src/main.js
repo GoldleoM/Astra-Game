@@ -18,7 +18,9 @@ import {car} from './svj'
 import {engine} from './audio'
 import {hud,effects,$} from './hud'
 import {timeTrial,clock} from './timeTrial'
+import {showroom,finishShot,gridShot} from './showroom'
 import {ghostScene} from './ghost'
+import {fork} from './streets'
 
 async function main(){
   const renderer=new T.WebGLRenderer({canvas:$('game'),powerPreference:'high-performance',antialias:false})
@@ -36,7 +38,14 @@ async function main(){
   const cars=await traffic(scene,probe.visible)
   const cinema=idleCamera(camera,player.root,cars,post)
   const race=timeTrial(),showGhost=ghostScene(scene,player)
-  $('traffic').onchange=()=>{if(!race.active)cars.reset(+$('traffic').value)}
+  const lobby=showroom(player,camera)
+  race.select(+$('raceLength').value)
+  let victory=0,finishSide=1
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  $('traffic').onchange=()=>{
+    if(race.active&&+$('traffic').value<18)$('traffic').value='18'
+    cars.reset(+$('traffic').value)
+  }
   const arches=prismArches(scene)
   const wake=tireWake(scene)
   const tracks=skidEffects(scene)
@@ -126,35 +135,57 @@ async function main(){
     $('installTip').hidden=true
     $('overlay').hidden=!open
     $('mainPanel').hidden=false;$('racePanel').hidden=true
-    $('raceOption').hidden=race.active;$('raceExit').hidden=!race.active
+    $('mainMenu').hidden=$('reset').hidden=lobby.active
+    $('resume').firstChild.textContent=lobby.active?'Back to menu ':'Resume drive '
+    $('raceOption').hidden=race.active||lobby.active;$('raceExit').hidden=!race.active
     $('reset').firstChild.textContent=race.active?'Restart race ':'Restart drive '
-    $('pace').disabled=$('traffic').disabled=race.active
-    $('title').textContent=tune?'Graphics':'Paused'
+    $('difficulty').disabled=$('pace').disabled=race.active
+    $('title').textContent=tune?'Graphics':lobby.active?'Settings':'Paused'
     $('options').hidden=!tune;$('controls').hidden=tune
     if(open){audio.update(s,true,1);input.stop();$('mainPanel').scrollTop=0}
     else document.activeElement?.blur()
     last=performance.now()
   }
   function raceMenu(){
+    victory=0;$('photoFinish').hidden=true
     const finished=race.phase==='finished'
     menu(true)
     $('mainPanel').hidden=true;$('racePanel').hidden=false
     $('racePanel').scrollTop=0
-    $('raceTitle').textContent=!finished?'Ghost Race':race.improved?'New personal best':'Race finished'
+    $('lengthRow').hidden=finished
+    $('resultHome').hidden=!finished
+    $('raceKicker').textContent='NEON HARBOR   /   '+(finished?race.length/1000+' KM':'5 DRIVERS')
+    $('raceTitle').textContent=finished?placeName()+' place':'Street race'
     $('raceScore').hidden=!finished
     $('raceScore').lastElementChild.textContent=clock(Math.max(0,race.time))
-    $('raceBest').textContent=race.best===null?'—':clock(race.best)
-    const diff=Math.abs(race.time-race.previousBest).toFixed(3)
-    $('raceInfo').textContent=finished?
-      (race.previousBest===null?'First time set. Race your ghost on the next run.':
-        race.improved?diff+' s faster. Your new ghost is ready.':
-        race.time===race.best?'You matched your best time.':diff+' s behind. Your best ghost is unchanged.')+
-        (race.temporary?' Storage unavailable. Ghost saved for this session only.':''):
-      (race.best===null?'Finish to record your first ghost.':'Beat your fastest run against the cyan ghost.')+
-      ' Both roads are open. No traffic or police. Hold the throttle through the countdown.'
-    $('raceStart').firstElementChild.textContent=finished?'Race again':race.best===null?'Start race':'Race best ghost'
+    raceDetails()
+    $('raceStart').firstElementChild.textContent=finished?'Race again':'Start race'
     $('raceBack').textContent=finished?'Return to free drive':'Back'
     $('raceStart').focus({preventScroll:true})
+  }
+  const placeName=()=>['','1st','2nd','3rd','4th','5th'][race.place]
+  function raceDetails(){
+    $('raceBest').textContent=race.best===null?'—':clock(race.best)
+    let message
+    if(race.phase==='finished'){
+      message=race.improved?'New personal best! ':race.rank?'New top-four time. ':'Your top four are unchanged. '
+      message+=race.temporary?'Replay saved for this session only.':race.count+' / 4 replays on your next grid.'
+    }else{
+      const cpu=4-race.count
+      const level=$('difficulty').selectedOptions[0].textContent
+      const grid=['You']
+      if(cpu)grid.push(cpu+' CPU ('+level+')')
+      if(race.count)grid.push('Best Ghost')
+      if(race.count>1)grid.push((race.count-1)+(race.count===2?' replay':' replays'))
+      message=grid.join(' + ')+'. '+(race.count?'Chase your fastest run in cyan. ':'Your top four runs replace CPU drivers. ')
+      message+='Light traffic or higher. No police.'
+    }
+    $('raceInfo').textContent=message
+  }
+  function home(){
+    race.leave();lobby.open();restart(false)
+    $('hud').hidden=true
+    $('photoFinish').hidden=true
   }
   function freeDrive(){
     race.leave()
@@ -162,10 +193,15 @@ async function main(){
   }
   function reset(){restart(race.active)}
   function restart(racing){
-    fallen.clear();input.center();input.stop();cars.reset(racing?0:+$('traffic').value)
+    victory=0;$('photoFinish').hidden=true
+    fallen.clear();input.center();input.stop();cars.reset(Math.max(racing?18:0,+$('traffic').value))
     document.querySelector('.brand small').textContent=route===3?'NIGHT RUN':'ALPINE RALLY'
     Object.assign(s,initial(),{pace:racing?0:+$('pace').value,snow:s.snow,slow:s.slow,assist:s.assist,sensitivity:s.sensitivity,chase:cars.chase.state,sprint:cars.sprint.state})
-    if(racing){race.start(s);$('hud').hidden=false}
+    if(racing){
+      race.start(s,+$('difficulty').value)
+      cars.step(s,0,true)
+    }
+    $('hud').hidden=lobby.active
     $('raceHUD').hidden=!race.active
     $('hud').classList.toggle('racing',race.active)
     dirty=true
@@ -185,10 +221,23 @@ async function main(){
     $('waves').setAttribute('d',mute?'M16 9l5 6m0-6-5 6':'M16 8q4 4 0 8M19 5q7 7 0 14')
   }
   const cam=()=>{mode=(mode+1)%3;post.reset()}
-  const input=controls($('game'),{camera:cam,pause:()=>menu(!paused),reset,start:audio.start,prism:()=>prismBox.click(),pace})
+  function back(){
+    if(victory){raceMenu();return}
+    if(lobby.active&&!paused){
+      if(lobby.editing)$('applyPaint').click()
+      return
+    }
+    menu(!paused)
+  }
+  const input=controls($('game'),{camera:cam,pause:back,reset,start:audio.start,prism:()=>prismBox.click(),pace})
   let pad={}
+  $('startRace').onclick=raceMenu
+  $('raceLength').onchange=()=>{race.select(+$('raceLength').value);raceDetails()}
+  $('endless').onclick=()=>{lobby.close();freeDrive()}
+  $('mainMenu').onclick=$('resultHome').onclick=home
+  $('homeSettings').onclick=()=>menu(true)
   $('raceOption').onclick=$('ghostButton').onclick=raceMenu
-  $('raceStart').onclick=()=>restart(true)
+  $('raceStart').onclick=()=>{lobby.close();restart(true)}
   $('raceExit').onclick=freeDrive
   $('raceBack').onclick=()=>menu(false)
   $('audio').onclick=toggleSound
@@ -208,6 +257,21 @@ async function main(){
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','F3'].includes(e.code))e.preventDefault()
     if(e.repeat)return
     audio.start()
+    if(victory&&!paused){
+      if(['Escape','Enter','Space'].includes(e.code)){e.preventDefault();raceMenu()}
+      return
+    }
+    if(lobby.active){
+      if(e.code==='Escape')back()
+      else if(!paused&&e.code==='KeyF')raceMenu()
+      else if(!paused&&e.code==='Enter'&&e.target===document.body)$('startRace').click()
+      else if(!paused&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+        const buttons=[...$('showroom').querySelectorAll('button')].filter(b=>b.offsetWidth)
+        const index=buttons.indexOf(document.activeElement),step=['ArrowUp','ArrowLeft'].includes(e.code)?-1:1
+        buttons[index<0?0:(index+step+buttons.length)%buttons.length].focus()
+      }
+      return
+    }
     switch(e.code){
       case 'KeyF':if(!race.active)raceMenu();break
       case 'KeyP':case 'Escape':menu(!paused);break
@@ -227,23 +291,37 @@ async function main(){
     }
   })
   addEventListener('keyup',e=>keys.delete(e.code))
-  addEventListener('blur',()=>{keys.clear();if((s.speed>0||race.active)&&!paused)menu(true)})
+  addEventListener('blur',()=>{keys.clear();if(victory)raceMenu();else if((s.speed>0||race.active)&&!paused)menu(true)})
   const display=$('stats')
   function draw(realDt,replay=false){
-    const slow=slowFactor(s),dt=realDt*slow
+    const slow=victory?.12:slowFactor(s),dt=realDt*slow
+    if(victory){
+      victory+=realDt
+      const offset=s.x-Math.sign(s.x)*fork(s.d),side=Math.sign(s.x)
+      s.d+=s.speed*dt*Math.cos(s.yaw)
+      s.x=side*fork(s.d)+offset
+      for(const wheel of s.wheels)wheel.angle-=s.speed*dt/wheel.radius
+    }
     const n=Math.max(1,Math.ceil(dt*180))
-    for(let i=0;i<n;i++){
+    for(let i=0;i<n&&!lobby.active&&!victory;i++){
       const step=race.ready(dt/n)
       if(!step)continue
       advance(s,keys,step,pad)
-      if(race.active)race.step(s,step)
-      else cars.step(s,step)
+      cars.step(s,step,race.active)
+      if(race.active)race.step(s,step,cars.fleet)
+    }
+    if(!victory&&race.phase==='finished'&&!paused){
+      finishSide=s.x<Math.sign(s.x)*fork(s.d)?1:-1
+      victory=.001;keys.clear();input.stop();phone.stop();post.reset()
+      $('photoFinish').hidden=false;$('hud').hidden=true
+      $('photoFinish').querySelector('strong').textContent=placeName().toUpperCase()+' PLACE'
+      $('photoFinish').querySelector('span').textContent=race.length/1000+' KM  /  '+clock(race.time)
     }
     const clap=rain.step(dt,weather)
     const now=performance.now()
-    cinema.step(s,now,race.active||paused||keys.size||pad.busy)
-    if(!cinema.active)hud(s,race)
-    audio.update(s,paused||mute,slow,weather*.5,clap)
+    cinema.step(s,now,lobby.active||race.active||paused||keys.size||pad.busy)
+    if(!lobby.active&&!cinema.active)hud(s,race)
+    audio.update(s,lobby.active||paused||mute,slow,weather*.5,clap)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
@@ -255,7 +333,7 @@ async function main(){
     if(dirty)post.reset()
     renderer.info.reset()
     city(s.d,route===3,visualDt,quality,rw)
-    const trippy=prism&&route===3
+    const trippy=!lobby.active&&prism&&route===3
     time+=visualDt
     surge=T.MathUtils.damp(surge,s.boosting||s.air?1:s.drifting?.65:0,5,visualDt)
     arches(s.d,trippy,time,surge)
@@ -263,9 +341,12 @@ async function main(){
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
-    cinema.place(s,now)
+    if(lobby.active)lobby.place(s,visualDt)
+    else if(race.phase==='grid')gridShot(camera,player,s,race.time)
+    else if(victory&&!reduced.matches)finishShot(camera,player,s,victory,finishSide)
+    else cinema.place(s,now)
     cars.show(s)
-    showGhost(race,s,camera)
+    showGhost(race,s,camera,visualDt)
     post.motion(s,visualDt)
     wake(s,player.root,visualDt,route===3,rh)
     tracks.update(s,camera,visualDt)
@@ -276,15 +357,15 @@ async function main(){
     post.render(s.speed,trippy,time,surge,s.d,player.root)
     baseFrames++
     if(post.pending)generated++
-    if(race.phase==='finished'&&!paused)raceMenu()
+    if(victory>(reduced.matches?1.25:2.55))raceMenu()
   }
   function loop(now){
     const elapsed=Math.min(.09,Math.max(0,(now-last)*.001))
     last=now
-    pad=input.poll(elapsed,paused)
+    pad=input.poll(elapsed,paused||lobby.active||!!victory)
     if(!paused||dirty){
       draw(paused?0:elapsed,gen>1&&post.pending&&!dirty)
-      if(!paused){phone.feedback(s,now);input.feedback(s,now)}
+      if(!paused&&!lobby.active&&!victory){phone.feedback(s,now);input.feedback(s,now)}
       dirty=false
       frames++
       if(now-start>650){
@@ -298,6 +379,7 @@ async function main(){
     }else start=now
     requestAnimationFrame(loop)
   }
+  home()
   draw(0)
   cinema.wake()
   $('loading').hidden=true

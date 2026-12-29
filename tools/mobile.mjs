@@ -15,6 +15,7 @@ try{
   page.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
   await page.goto((process.argv.slice(2).find(a=>!a.startsWith('--'))||pathToFileURL(path.resolve('index.html')).href)+'?test',{timeout:90000})
   await page.waitForFunction(()=>window.testDrive,null,{timeout:90000})
+  await page.click('#endless')
   const cdp=await page.context().newCDPSession(page)
   for(const [width,height] of [[844,390],[390,844]]){
     await page.setViewportSize({width,height})

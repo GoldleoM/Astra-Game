@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {fx} from './graphics'
-import {neonTint} from './underlights'
+import {neonTint,neonColor} from './underlights'
 
 // Capture a consistent landscape at one instant on all six faces.
 export function reflections(renderer,scene,player,tex){
@@ -17,7 +17,7 @@ export function reflections(renderer,scene,player,tex){
     const compress=mat.onBeforeCompile
     mat.customProgramCacheKey=()=>isGlass?'tint':mat===player.orange?'paint':'carbon'
     mat.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{probe:visible,flakes:{value:tex.aggregate},nightMode:fx.dark,underglow:fx.f0})
+      Object.assign(shader.uniforms,{neonColor,probe:visible,flakes:{value:tex.aggregate},nightMode:fx.dark,underglow:fx.f0})
       shader.vertexShader='varying vec3 local;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n local=position;')
       shader.fragmentShader=neonTint+'uniform float nightMode,underglow; uniform samplerCube probe; uniform sampler2D flakes; varying vec3 local;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>',`

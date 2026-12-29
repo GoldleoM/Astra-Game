@@ -2,11 +2,11 @@ import {features,switches,enabled} from './graphics'
 import {PI,sin,cos,point,heading,clamp} from './world'
 import {fork,phase} from './streets'
 import {route} from './world'
-import {clock,lengthM} from './timeTrial'
+import {clock} from './timeTrial'
 
 export const $=id=>document.getElementById(id)
 const map=$('map').getContext('2d'),dial=$('dial').getContext('2d')
-function minimap(s,ghost){
+function minimap(s,field){
   const g=map
   g.clearRect(0,0,370,370);g.save();g.translate(185,185)
   g.beginPath();g.arc(0,0,181,0,2*PI);g.fillStyle='#0c1b2ca6';g.fill()
@@ -37,9 +37,10 @@ function minimap(s,ghost){
     }
     g.lineWidth=7;g.strokeStyle='#fff';g.stroke()
   }
-  if(ghost){
-    const [x,y]=loc(ghost.d,ghost.x)
-    g.beginPath();g.arc(x,y,12,0,2*PI);g.fillStyle='#00eaff';g.fill()
+  for(const o of field||[]){
+    if(o.finished)continue
+    const [x,y]=loc(o.d,o.cpu?o.x-point(o.d).x:o.x)
+    g.beginPath();g.arc(x,y,12,0,2*PI);g.fillStyle=o.color;g.fill()
     g.strokeStyle='#083047';g.lineWidth=4;g.stroke()
   }
   const rival=s.sprint?.rival
@@ -86,7 +87,7 @@ function tach(s){
   g.restore()
 }
 function raceTiming(s,race){
-    const {time,ghost}=race
+    const {time,field,length:lengthM}=race
     const count=time<0?String(Math.ceil(-time)):time<.8?'GO!':''
     if($('countdown').textContent!==count){
       $('countdown').textContent=count
@@ -95,16 +96,18 @@ function raceTiming(s,race){
     }
     $('raceTime').textContent=clock(Math.max(0,time))
     $('raceLeft').textContent=Math.max(0,Math.ceil(lengthM-s.d))+' M LEFT'
-    const gap=ghost?s.d-ghost.d:0
-    $('raceGap').textContent=!ghost?'SET A TIME':time<=0?'PB '+clock(race.previousBest):
-      ghost.finished?'GHOST FINISHED':Math.abs(gap)<.5?'LEVEL':Math.round(Math.abs(gap))+' M '+(gap>0?'AHEAD':'BEHIND')
+    $('raceGap').textContent=time<=0?'5 DRIVERS':'P'+race.place+' / 5'
     $('raceBar').firstElementChild.style.transform='scaleX('+clamp(s.d/lengthM,0,1)+')'
-    const marker=$('raceBar').lastElementChild
-    marker.hidden=!ghost
-    if(ghost)marker.style.left=clamp(ghost.d/lengthM,0,1)*100+'%'
+    const markers=$('raceBar').children
+    for(const o of field){
+      const marker=markers[o.slot+1]
+      marker.classList.toggle('best',!!o.isBest)
+      marker.style.background=o.color
+      marker.style.left=clamp(o.d/lengthM,0,1)*100+'%'
+    }
 }
 export function hud(s,trial){
-  minimap(s,trial?.ghost);tach(s)
+  minimap(s,trial?.field);tach(s)
   if(trial?.active)raceTiming(s,trial)
   $('speed').textContent=String(Math.round(s.speed*3.6)).padStart(3,'0')
   $('gear').textContent=s.reverse?'R':s.gear

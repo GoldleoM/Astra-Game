@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {center,clamp,radial} from './world'
 import {fork,road} from './streets'
-import {lengthM} from './timeTrial'
+import {lanes} from './racers'
+import {afterburner} from './boost'
 
 function texture(w,h,draw){
   const canvas=document.createElement('canvas')
@@ -16,7 +17,7 @@ function texture(w,h,draw){
 function gate(finish){
   const group=new T.Group()
   // Front of the car is at the stripe when its reference point is at d=0.
-  const d=(finish?lengthM:0)+2.45
+  const d=2.45
   const accent=finish?0xff681c:0x45faff
   const stripe=texture(128,64,g=>{
     g.fillStyle='#091224';g.fillRect(0,0,128,64)
@@ -59,17 +60,21 @@ function gate(finish){
     mat.position.y=.048;mat.rotation.x=-Math.PI/2;arch.add(mat)
     part(neon,0,.05,road*2,.012,.06).position.z=.48
   }
-  return {group,place(distance){
-    group.position.z=distance-d
+  return {group,place(distance,length=0){
+    if(finish){
+      const at=length+d
+      group.children.forEach((a,i)=>a.position.x=center(at)+(i?1:-1)*fork(at))
+    }
+    group.position.z=distance-length-d
     group.visible=group.position.z>-350&&group.position.z<40
   }}
 }
 
 // Share only immutable geometry with the SVJ. The replay never enters physics,
 // traffic contacts, shadow maps or the player's reflection capture.
-function replayCar(player){
+function replayCar(player,driver){
   const root=new T.Group(),body=new T.Group()
-  root.name='Best ghost'
+  root.name=driver.isBest?'Best ghost':driver.name
   root.add(body)
   const hubs=player.wheels.map(({origin})=>{
     const hub=new T.Group(),spin=new T.Group()
@@ -79,7 +84,7 @@ function replayCar(player){
   const opacity={value:1}
   function hologram(tone){
     return new T.ShaderMaterial({
-      transparent:true,depthWrite:true,uniforms:{tone:{value:tone},opacity},
+      transparent:true,depthWrite:true,uniforms:{tone:{value:tone},opacity,tint:{value:new T.Color(driver.color)}},
       vertexShader:`
         varying float rim,shade;
         varying float level;
@@ -93,39 +98,62 @@ function replayCar(player){
         }`,
       fragmentShader:`
         varying float rim,shade,level;
-        uniform float tone,opacity;
+        uniform float tone,opacity;uniform vec3 tint;
         void main(){
           float band=.88+.12*cos(level*165.);
-          vec3 ice=vec3(.018,.63,1.)*tone*shade+vec3(.11,1.2,1.5)*rim;
+          vec3 ice=tint*tone*shade+(1.36*tint+.08)*rim;
           gl_FragColor=vec4(ice*band,opacity*(.47+.37*rim));
         }`
     })
   }
-  const paint=hologram(1.55),dark=hologram(.29),lamp=hologram(4)
-  for(const {geometry,mat,hub,caliper} of player.replayParts){
-    const material=mat==='CARROSSERIE'?paint:mat==='GlassRedLights'?lamp:dark
+  const paint=driver.isBest?hologram(1.55):player.orange.clone()
+  if(!driver.isBest){
+    paint.color.set(driver.color)
+    paint.onBeforeCompile=player.orange.onBeforeCompile
+    paint.customProgramCacheKey=player.orange.customProgramCacheKey
+  }
+  const dark=driver.isBest&&hologram(.29),lamp=driver.isBest&&hologram(4)
+  const details=[]
+  for(const {geometry,mat,hub,caliper,finish} of player.replayParts){
+    const material=mat==='CARROSSERIE'?paint:!driver.isBest?finish:mat==='GlassRedLights'?lamp:dark
     const part=new T.Mesh(geometry,material)
     const parent=hub<0?body:caliper?hubs[hub].hub:hubs[hub].spin
     parent.add(part)
+    if(!/CARROSSERIE|GLASS|WheelTire|GlassRedLights|CARBONE/.test(mat))details.push(part)
   }
+  const fire=afterburner(body)
   const pool=new T.Mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({
-    map:radial(1.6),color:0x16e7ff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+    map:radial(1.6),color:driver.color,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
   pool.rotation.x=-Math.PI/2;pool.position.y=.06;root.add(pool)
   const tag=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false,map:texture(384,96,g=>{
-    g.fillStyle='#031528';g.fillRect(0,0,384,78)
-    g.fillStyle='#64faff';g.fillRect(0,74,384,4)
+    g.fillStyle=driver.isBest?driver.color:'#031528';g.fillRect(0,0,384,78)
+    g.fillStyle=driver.color;g.fillRect(0,74,384,4)
     g.beginPath();g.moveTo(174,78);g.lineTo(210,78);g.lineTo(192,96);g.fill()
-    g.textAlign='center';g.font='italic 900 43px Arial';g.fillText('BEST GHOST',192,55)
+    if(driver.isBest)g.fillStyle='#031528'
+    g.textAlign='center';g.font='italic 900 43px Arial';g.fillText(driver.name,192,55)
   })}))
   tag.position.y=1.85;root.add(tag)
-  return {root,place(g,s,camera){
+  return {root,place(g,s,camera,race,dt,shown){
     const z=s.d-g.d
-    root.position.set(center(g.d)+g.x,g.y+.023,z)
+    // Stage replays in their own grid slots, then blend onto the recorded line.
+    const grid=g.cpu?0:1-T.MathUtils.smoothstep(race.time,0,1.4)
+    const x=g.cpu?g.x:center(g.d)+T.MathUtils.lerp(g.x,lanes[g.slot]*3.6-9-fork(g.d),grid)
+    root.position.set(x,g.y+.023,z)
     root.rotation.y=-g.yaw
     const range=root.position.distanceTo(camera.position)
     const gap=Math.hypot(z,root.position.x-center(s.d)-s.x)
     opacity.value=clamp((range-2.4)/2.4,0,1)*clamp((gap-.15)/1.7,.17,1)
-    root.visible=range<290&&opacity.value>.01
+    root.visible=!g.finished&&range<225&&opacity.value>.01
+    // Replays can share a racing line. Keep the player and the faster run
+    // visible instead of drawing solid bodywork through another car.
+    if(root.visible&&!g.cpu&&!g.isBest){
+      const overlaps=p=>Math.abs(z-p.z)<4.4&&Math.abs(x-p.x)<1.95
+      if(overlaps({x:center(s.d)+s.x,z:0})||shown.some(overlaps))root.visible=false
+    }
+    if(!root.visible)return
+    if(!g.cpu)shown.push(root.position)
+    fire(g,dt)
+    for(const part of details)part.visible=range<45
     body.rotation.set(g.pitch,0,g.roll)
     for(const {hub,spin,origin} of hubs){
       hub.rotation.y=origin.z<0?-g.steer:0
@@ -135,24 +163,33 @@ function replayCar(player){
     const size=clamp(range*.115,1.37,8)
     tag.scale.set(size,size*.25,1)
     tag.position.y=1.55+size*.18
-    tag.visible=gap>1.25&&range>4
+    tag.visible=gap>1.25&&range>4&&range<125
   }}
 }
 
 export function ghostScene(scene,player){
-  let start,finish,replay
-  return (race,s,camera)=>{
+  let start,finish
+  const cache=new Map()
+  return (race,s,camera,dt)=>{
     if(!race.active&&!start)return
     if(!start){
       start=gate(false);finish=gate(true)
       scene.add(start.group,finish.group)
     }
-    if(race.active){
-      start.place(s.d);finish.place(s.d)
-    }else start.group.visible=finish.group.visible=false
-    if(race.ghost){
-      if(!replay){replay=replayCar(player);scene.add(replay.root)}
-      replay.place(race.ghost,s,camera)
-    }else if(replay)replay.root.visible=false
+    for(const car of cache.values())car.root.visible=false
+    if(!race.active){
+      start.group.visible=finish.group.visible=false
+      return
+    }
+    start.place(s.d);finish.place(s.d,race.length)
+    const shown=[]
+    for(const driver of race.field){
+      if(!cache.has(driver.name)){
+        const car=replayCar(player,driver)
+        scene.add(car.root)
+        cache.set(driver.name,car)
+      }
+      cache.get(driver.name).place(driver,s,camera,race,dt,shown)
+    }
   }
 }

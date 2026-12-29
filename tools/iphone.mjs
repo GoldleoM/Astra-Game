@@ -10,6 +10,7 @@ try{
    const url=process.argv[2]==='local'?pathToFileURL('index.html').href:process.argv[2]
    await page.goto(url+'?test',{waitUntil:'domcontentloaded',timeout:90000})
    await page.waitForFunction(()=>window.testDrive,null,{timeout:90000})
+   await page.click('#endless')
  }else await page.setContent(readFileSync('src/page.html','utf8').replace('/*STYLE*/',()=>readFileSync('src/style.css','utf8')))
  for(const [width,height] of [[390,844],[844,390],[844,324],[844,390],[390,664],[390,844],[375,655],[667,320]]){
    await page.setViewportSize({width,height})

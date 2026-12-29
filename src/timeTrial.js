@@ -1,7 +1,7 @@
 // Record poses in road coordinates. Playback is driven by race time, independent
 // of refresh rate, frame generation, steering changes and the floating origin.
-export const lengthM=1000
-const storageKey='astra.ghost.harbor-1000.v1'
+import {cpuDriver,advanceField} from './racers.js'
+export const lengths=[4000,6000,8000,12000]
 const maxSamples=12000
 const ms=t=>Math.round(t*1000)
 export function clock(t){
@@ -10,37 +10,65 @@ export function clock(t){
 }
 
 function pose(s,t,d=s.d){
-  return [ms(t),ms(d),ms(s.x),ms(s.yaw),ms(s.groundY+s.alt+s.heave),ms(s.roll),ms(s.bodyPitch),ms(s.steerAngle)]
+  return [ms(t),ms(d),ms(s.x),ms(s.yaw),ms(s.groundY+s.alt+s.heave),ms(s.roll),ms(s.bodyPitch),ms(s.steerAngle),Number(!!s.boosting)]
 }
-function valid(samples){
+function valid(samples,lengthM){
   return Array.isArray(samples)&&samples.length>=2&&samples.length<=maxSamples+1&&
-    samples.every((p,i)=>Array.isArray(p)&&p.length===8&&p.every(Number.isSafeInteger)&&
+    samples.every((p,i)=>Array.isArray(p)&&p.length===9&&p.every(Number.isSafeInteger)&&
       (i?p[0]>samples[i-1][0]:p[0]===0&&p[1]===0)&&Math.abs(p[2])<100000)&&
     samples.at(-1)[1]===ms(lengthM)
 }
+function playback(samples,slot){
+  let cursor=0
+  const ghost={slot,isBest:slot===0,name:slot?'RUN 0'+(slot+1):'BEST GHOST',color:['#65faff','#ff71db','#af9dff','#83ffd1'][slot],
+    finish:samples.at(-1)[0]/1000,update(time){
+      const t=Math.max(0,1000*time)
+      while(cursor+2<samples.length&&samples[cursor+1][0]<=t)cursor++
+      const a=samples[cursor],b=samples[cursor+1],f=Math.min(1,(t-a[0])/(b[0]-a[0]))
+      const mix=i=>(a[i]+(b[i]-a[i])*f)*.001
+      ghost.d=mix(1);ghost.x=mix(2);ghost.yaw=mix(3);ghost.y=mix(4)
+      ghost.roll=mix(5);ghost.pitch=mix(6);ghost.steer=mix(7)
+      ghost.boosting=!!a[8]
+      ghost.finished=time>=ghost.finish
+    }}
+  ghost.update(0)
+  return ghost
+}
+
 export function timeTrial(){
-  let best=null,temporary=false,recording,interval,cursor,previousD,opponent
-  try{
-    const saved=JSON.parse(localStorage.getItem(storageKey))
-    if(valid(saved))best=saved
-  }catch{} // Private browsing or invalid data must not block a drive.
+  const memory=new Map()
+  let recording,interval,previousD,cpus=[],ghosts=[]
+  const key=()=> 'astra.grid.harbor.'+race.length+'.v2'
+  const times=()=>memory.get(race.length)
   const race={
-    phase:'free',time:0,ghost:null,improved:false,previousBest:null,
+    phase:'free',time:0,improved:false,previousBest:null,length:4000,field:[],place:1,
     get active(){return race.phase!=='free'},
-    get best(){return best?best.at(-1)[0]/1000:null},
-    get temporary(){return temporary},
-    start(s){
-      race.phase='grid';race.time=-3;race.improved=false
-      race.previousBest=race.best
+    get best(){return times().runs[0]?.at(-1)[0]/1000||null},
+    get count(){return times().runs.length},
+    get ghost(){return ghosts[0]},
+    get temporary(){return times().temporary},
+    select(length){
+      if(race.active||!lengths.includes(length))return
+      race.length=length
+      if(memory.has(length))return
+      let runs=[]
+      try{
+        const saved=JSON.parse(localStorage.getItem(key()))
+        if(Array.isArray(saved))runs=saved.filter(a=>valid(a,length)).sort((a,b)=>a.at(-1)[0]-b.at(-1)[0]).slice(0,4)
+      }catch{}
+      memory.set(length,{runs,temporary:false})
+    },
+    start(s,level=1){
+      race.phase='grid';race.time=-3;race.improved=false;race.place=1
+      race.previousBest=race.best;race.rank=0
       recording=[pose(s,0)];interval=.05;previousD=0
-      opponent=best;cursor=0
-      race.ghost=opponent?{}:null
-      sample()
+      ghosts=times().runs.map(playback)
+      cpus=Array.from({length:4-ghosts.length},(_,i)=>cpuDriver(i+ghosts.length,level))
+      race.field=[...ghosts,...cpus]
     },
     leave(){
-      race.phase='free';race.ghost=null;recording=opponent=null
+      race.phase='free';recording=null;ghosts=[];cpus=[];race.field=[]
     },
-    // Consume the countdown before allowing any driving input.
     ready(dt){
       if(race.phase==='finished')return 0
       if(race.phase!=='grid')return dt
@@ -50,43 +78,41 @@ export function timeTrial(){
       race.phase='running';race.time=0
       return remainder
     },
-    step(s,dt){
+    step(s,dt,fleet=[]){
       if(race.phase!=='running')return
-      if(s.d>=lengthM){
-        // Interpolate the crossing within this physics step.
-        race.time+=dt*(lengthM-previousD)/(s.d-previousD)
+      if(cpus.length)advanceField(cpus,s,fleet,race.time,dt,race.length)
+      if(s.d>=race.length){
+        // Interpolate timing within the physics step, before any finish effects.
+        race.time+=dt*(race.length-previousD)/(s.d-previousD)
         race.time=ms(race.time)/1000
         if(recording.at(-1)[0]===ms(race.time))recording.pop()
-        recording.push(pose(s,race.time,lengthM))
+        recording.push(pose(s,race.time,race.length))
         race.phase='finished'
-        race.improved=!best||race.time<race.best
-        if(race.improved){
-          best=recording
-          try{localStorage.setItem(storageKey,JSON.stringify(best));temporary=false}
-          catch{temporary=true}
+        race.improved=!race.best||race.time<race.best
+        const board=times()
+        board.runs.push(recording)
+        board.runs.sort((a,b)=>a.at(-1)[0]-b.at(-1)[0])
+        board.runs.length=Math.min(4,board.runs.length)
+        race.rank=board.runs.indexOf(recording)+1
+        if(race.rank){
+          try{localStorage.setItem(key(),JSON.stringify(board.runs));board.temporary=false}
+          catch{board.temporary=true}
         }
       }else{
         race.time+=dt
         if(ms(race.time)>=recording.at(-1)[0]+ms(interval)){
           recording.push(pose(s,race.time))
-          // Bound memory even if someone parks mid-race for a long time.
           if(recording.length>=maxSamples){recording=recording.filter((_,i)=>!(i%2));interval*=2}
         }
         previousD=s.d
       }
-      sample()
+      for(const g of ghosts)g.update(race.time)
+      race.place=1
+      for(const o of race.field){
+        if(race.phase==='finished'?o.finish<race.time:o.finished||o.d>s.d)race.place++
+      }
     }
   }
-  function sample(){
-    if(!opponent)return
-    const t=Math.max(0,1000*race.time)
-    while(cursor+2<opponent.length&&opponent[cursor+1][0]<=t)cursor++
-    const a=opponent[cursor],b=opponent[cursor+1],f=Math.min(1,(t-a[0])/(b[0]-a[0]))
-    const mix=i=>(a[i]+(b[i]-a[i])*f)*.001
-    const g=race.ghost
-    g.d=mix(1);g.x=mix(2);g.yaw=mix(3);g.y=mix(4)
-    g.roll=mix(5);g.pitch=mix(6);g.steer=mix(7)
-    g.finished=t>=opponent.at(-1)[0]
-  }
+  race.select(4000)
   return race
 }

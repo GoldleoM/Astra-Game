@@ -20,6 +20,7 @@ try{
  page.on('pageerror',e=>console.error(e.stack))
  await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
  await page.waitForFunction(()=>window.testDrive,null,{timeout:25000})
+ await page.click('#endless')
  const route='Neon Harbor'
  const adapter=await page.evaluate(()=>testDrive.gpu)
  console.log(adapter)

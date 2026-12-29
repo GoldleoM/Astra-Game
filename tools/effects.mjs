@@ -8,6 +8,7 @@ try{
   const page=await browser.newPage({viewport:{width:1200,height:720}})
   await page.goto(pathToFileURL(path.resolve('index.html')).href+'?test')
   await page.waitForFunction(()=>window.testDrive)
+  await page.click('#endless')
   await page.keyboard.press('t')
   await page.keyboard.press('h')
   const state=await page.evaluate(()=>{

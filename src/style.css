@@ -148,7 +148,8 @@ select{background:#233348;padding:6px;border-radius:4px}
 #raceGap{color:#77efff}
 #raceBar{position:absolute;inset:auto 0 0;height:3px;background:#ffffff24}
 #raceBar i{display:block;height:100%;background:var(--orange);transform-origin:left}
-#raceBar b{position:absolute;top:-3px;width:4px;height:9px;background:#76ffff;box-shadow:0 0 10px #13f1ff}
+#raceBar b{position:absolute;top:-3px;width:4px;height:9px;transform:translateX(-50%)}
+#raceBar b.best{width:9px;border:1px solid white;transform:translateX(-50%) rotate(45deg);box-shadow:0 0 10px #13f1ff;z-index:1}
 #countdown{position:absolute;top:29%;width:100%;text-align:center;font:clamp(68px,12vh,116px)/1 Heavy;
   text-shadow:0 0 30px #008fe5,0 3px 9px #00122f;pointer-events:none}
 #countdown[data-go]{color:#8fffe7}
@@ -165,3 +166,71 @@ select{background:#233348;padding:6px;border-radius:4px}
 }
 @media(orientation:portrait){#countdown{top:42%;font-size:clamp(52px,8vh,82px)}}
 @media(pointer:coarse){#raceStart kbd{display:none}#raceStart{justify-content:center}}
+
+/* Live garage and start screen */
+#showroom,#photoFinish{position:fixed;inset:0;pointer-events:none}
+#showroom{background:linear-gradient(90deg,#040918fa 0%,#040c1ee8 15%,#060d1ead 29%,transparent 59%),
+  linear-gradient(0deg,#030816a8,transparent 22%,transparent 76%,#02051655)}
+#showcase{position:absolute;top:50%;left:max(6vw,env(safe-area-inset-left));transform:translateY(-50%);width:clamp(284px,25vw,430px)}
+#wordmark{display:flex;align-items:center;font:clamp(55px,5.45vw,104px)/.9 Heavy;letter-spacing:-.04em;gap:.19em}
+#wordmark svg{width:1.04em;fill:var(--orange)}
+#homeActions small{display:block;font:12px Barlow;color:#fff;letter-spacing:5px;margin:16px 0 clamp(24px,6vh,68px);opacity:.86}
+#homeActions button,#applyPaint{display:flex;align-items:center;gap:15px;width:100%;height:clamp(48px,7.2vh,74px);
+  background:#0a172bc9;border:1px solid #cce6ff38;border-radius:9px;padding:0 20px;margin-top:10px;
+  text-transform:uppercase;font:clamp(21px,1.8vw,32px) Dial;letter-spacing:.6px;transition:transform .17s,background .17s}
+#homeActions button::after,#applyPaint::after{content:'›';margin-left:auto;font:29px Arial;color:#d5e6ff}
+#homeActions button svg{width:24px;height:24px}
+#homeActions #startRace,#applyPaint{background:linear-gradient(110deg,#ff5414,#ff7b26);border-color:#ff9855;
+  box-shadow:0 7px 34px #ff55062b}
+#homeActions button:hover,#homeActions button:focus-visible,#applyPaint:hover{background:white;color:#091a30;transform:translateX(6px)}
+#homeActions button:hover::after,#homeActions button:focus-visible::after,#applyPaint:hover::after{color:#091a30}
+#orbitHint{position:absolute;right:max(4vw,env(safe-area-inset-right));bottom:5vh;text-transform:uppercase;
+  font:12px Barlow;letter-spacing:2px;color:#fff;text-shadow:0 2px 4px #001}
+#garage h2{font:clamp(24px,2.3vw,40px) Dial;text-transform:uppercase;margin:25px 0 15px}
+.paintRow{display:flex;justify-content:space-between;border-top:1px solid #fff3;padding-top:15px;
+  color:white;font-size:16px;margin-bottom:11px}
+.paintRow output{color:#8ceeff}
+.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin-bottom:22px}
+.palette button,.palette input{width:100%;min-width:0;aspect-ratio:1.15;height:auto;border:2px solid #ffffff3d;
+  border-radius:7px;cursor:pointer;pointer-events:auto;padding:0;font:22px Arial}
+.palette button[aria-pressed=true],.palette input.selected{outline:3px solid white;outline-offset:1px}
+.palette input{appearance:none;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);padding:6px}
+.palette input::-webkit-color-swatch-wrapper{padding:0}
+.palette input::-webkit-color-swatch{border-radius:50%;border:2px solid white}
+.palette :focus-visible{box-shadow:0 0 0 5px #ff651a}
+#showroom.customizing #wordmark{font-size:37px}
+#racePanel #lengthRow{margin:-10px 0 6px}
+#racePanel #raceBack,#resultHome{justify-content:center}
+#racePanel #lengthRow select{min-width:106px}
+#overlay select:disabled{opacity:.55}
+#photoFinish{display:grid;align-content:end;justify-items:center;padding-bottom:12vh;
+  background:linear-gradient(transparent 52%,#010715c7);text-shadow:0 4px 20px #021329}
+#photoFinish::before,#photoFinish::after{position:absolute;content:'';left:0;right:0;background:#030715;height:8vh}
+#photoFinish::before{top:0}#photoFinish::after{bottom:0}
+#photoFinish small{font:14px Barlow;letter-spacing:6px;color:#8effff}
+#photoFinish strong{font:clamp(52px,11vh,140px)/1 Heavy;animation:arrive .48s ease-out}
+#photoFinish span{font:clamp(20px,3vh,38px) Dial}
+@keyframes arrive{from{opacity:0;transform:translateX(-18%) scale(1.5)}}
+@media(prefers-reduced-motion:reduce){#photoFinish strong{animation:none}}
+@media(orientation:portrait){
+  #showroom{background:linear-gradient(#010619ad,transparent 18%,transparent 35%,#040a19c7 51%,#040917 93%)}
+  #showcase{left:50%;top:auto;bottom:max(5vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(84vw,415px)}
+  #wordmark{font-size:clamp(34px,6vh,60px)}
+  #homeActions small{margin:9px 0 18px;font-size:10px}
+  #homeActions button,#applyPaint{margin-top:7px;height:clamp(40px,6.6vh,60px);font-size:20px}
+  #orbitHint{top:max(3vh,env(safe-area-inset-top));right:6vw;font-size:10px}
+  .customizing #wordmark{display:none}
+  #garage h2{margin:0 0 8px}.paintRow{font-size:14px;margin:0 0 6px;padding-top:6px}
+  .palette{gap:7px;margin-bottom:12px}.palette button,.palette input{height:clamp(26px,4.6vh,47px)}
+}
+@media(orientation:landscape) and (max-height:620px){
+  #showcase{width:clamp(205px,32vw,286px);left:max(4vw,env(safe-area-inset-left))}
+  #wordmark{font-size:clamp(33px,11vh,54px)}
+  #homeActions small{margin:8px 0 16px;font-size:9px}
+  #homeActions button,#applyPaint{height:clamp(37px,11vh,53px);margin-top:6px;font-size:18px;gap:10px;padding:0 13px}
+  #homeActions button svg{width:18px}
+  .customizing #wordmark{display:none}
+  #garage h2{margin:0 0 8px}.paintRow{padding-top:6px;margin-bottom:7px;font-size:14px}
+  .palette{gap:6px;margin-bottom:10px}.palette button,.palette input{height:clamp(25px,8.5vh,43px)}
+  #orbitHint{font-size:9px;right:max(5vw,env(safe-area-inset-right))}
+}

@@ -106,7 +106,7 @@ export async function car(scene,textures){
     const caliper=name.startsWith('brake')
     const finish=caliper?paint(0xff6409,.32,.29):materials[mat]??(wheel?steel:black)
     const obj=new T.Mesh(geometry,finish)
-    replayParts.push({geometry,mat,hub:wheels.indexOf(wheel),caliper})
+    replayParts.push({geometry,mat,hub:wheels.indexOf(wheel),caliper,finish})
     obj.name=name;obj.castShadow=!finish.transparent;obj.receiveShadow=true
     if(wheel){
       geometry.translate(-wheel.origin.x,-wheel.origin.y,-wheel.origin.z)
