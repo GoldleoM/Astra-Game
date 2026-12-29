@@ -94,7 +94,9 @@ export function controls(canvas,actions){
     view.rear=!!buttons[5]
     if(!active)return {}
     const x=axis(p.axes[0])
-    return {steer:x*(.45+.55*abs(x)),gas:axis(p.buttons[7].value,.035),brake:axis(p.buttons[6].value,.035),skid:buttons[0],boost:buttons[1]}
+    const gas=axis(p.buttons[7].value,.035),brake=axis(p.buttons[6].value,.035)
+    const busy=buttons.some(Boolean)||gas||brake||x||axis(p.axes[1])||axis(p.axes[2],.15)||axis(p.axes[3],.15)
+    return {steer:x*(.45+.55*abs(x)),gas,brake,skid:buttons[0],boost:buttons[1],busy}
   }
   function feedback(s,now){
     if(s.crashPulse>0){

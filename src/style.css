@@ -10,6 +10,12 @@ body{margin:0;overflow:hidden;color:white;background:#101821;font:16px Barlow,Ar
 [hidden]{display:none!important}
 #game,#hud,#loading,#overlay{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:100%;overflow:hidden}
 #game{display:block;touch-action:none}
+body::before,body::after{content:"";position:fixed;z-index:1;left:0;width:100%;height:0;pointer-events:none;background:#000}
+body::before{top:0}body::after{bottom:0}
+body.cinema::before,body.cinema::after{height:var(--matte);transition:height .8s cubic-bezier(.25,.72,.21,1)}
+body.cinema #hud{opacity:0;transition:opacity .36s ease}
+body.cinema nav button{pointer-events:none}
+body.cinema #game{cursor:none}
 #hud{pointer-events:none;background:linear-gradient(#08172851,transparent 20%,transparent 68%,#04102477)}
 header,nav,.brand,#location,#hints,#touch,#touch>div{display:flex;align-items:center}
 header{position:absolute;top:var(--edge);left:var(--space);right:var(--space);justify-content:space-between}

@@ -37,6 +37,8 @@ Prism defaults on unless reduced motion is requested by the OS. It adds moving a
 
 ## Rendering options
 
+After eight seconds parked without input, Idle cinema hides the HUD and cycles through widescreen car, traffic and city shots. Move the mouse, tap, press a key or use the controller to return to your driving view. It stays off during pursuits and pauses. Toggle **Idle cinema** in Graphics. It defaults off if reduced motion is requested.
+
 Open **G** to choose upscaling and frame generation. Extreme defaults to Quality upscaling and 4x frame generation. **J** toggles generation. The in-browser renderer uses depth and camera and vehicle transforms to interpolate one or three frames per rendered interval. F3 shows display and render rates separately. Interpolation can add latency or leave artifacts at moving edges. It is a WebGL implementation independent of DLSS.
 
 The motion blur switch controls speed, steering, collision and boost blur. Volume and vibration start at maximum and can be lowered separately from Esc. Vertical look is inverted on controllers.

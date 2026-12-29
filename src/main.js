@@ -11,6 +11,7 @@ import {downpour} from './storm'
 import {roadGrit} from './grit'
 import {phoneControls} from './mobile'
 import {controls} from './controller'
+import {idleCamera} from './cinema'
 import {fallen} from './streets'
 import {initial,advance,slowFactor,cameraRig} from './drive'
 import {car} from './svj'
@@ -31,6 +32,7 @@ async function main(){
   const city=await metropolis(scene,textures)
   const probe=reflections(renderer,scene,player,textures)
   const cars=await traffic(scene,probe.visible)
+  const cinema=idleCamera(camera,player.root,cars,post)
   $('traffic').onchange=()=>cars.reset(+$('traffic').value)
   const arches=prismArches(scene)
   const wake=tireWake(scene)
@@ -90,9 +92,11 @@ async function main(){
     stats=on;$('stats').hidden=!on
     $('toggles').lastElementChild.lastElementChild.checked=on
   }
-  effects({'Prism city (T)':[prism,x=>{prism=x;dirty=true}],'Performance HUD':[false,telemetry]})
+  effects({'Prism city (T)':[prism,x=>{prism=x;dirty=true}],
+    'Idle cinema':[cinema.enabled,x=>cinema.enabled=x],'Performance HUD':[false,telemetry]})
   const prismBox=$('toggles').querySelector('[data-prism]')
   function menu(open,tune=false){
+    cinema.wake()
     document.querySelectorAll('#touch .active').forEach(b=>b.classList.remove('active'))
     post.reset();accumulated=0;frames=baseFrames=0;start=performance.now()
     paused=open;keys.clear();phone.stop()
@@ -171,13 +175,16 @@ async function main(){
       cars.step(s,dt/n)
     }
     const clap=rain.step(dt,weather)
-    hud(s);audio.update(s,paused||mute,slow,weather*.5,clap)
+    const now=performance.now()
+    cinema.step(s,now,paused||keys.size||pad.busy)
+    if(!cinema.active)hud(s)
+    audio.update(s,paused||mute,slow,weather*.5,clap)
     if(s.boosting&&!boostWasOn)boostKick=1
     boostWasOn=s.boosting
     boostKick=T.MathUtils.damp(boostKick,s.boosting?.37:0,s.boosting?5:9,dt)
     post.boost.value=boostKick
     accumulated+=dt
-    if(replay){if(post.present())generated++;return}
+    if(replay&&post.pending){if(post.present())generated++;return}
     const visualDt=accumulated
     accumulated=0
     if(dirty)post.reset()
@@ -191,6 +198,7 @@ async function main(){
     const brand=document.querySelector('.brand small')
     if(brand.textContent!==tag)brand.textContent=tag
     placeCamera(s,mode,visualDt/slow,keys.has('KeyB')?{...input.view,rear:true}:input.view);player.update(s,visualDt)
+    cinema.place(s,now)
     cars.show(s)
     post.motion(s,visualDt)
     wake(s,player.root,visualDt,route===3,rh)
@@ -224,9 +232,10 @@ async function main(){
     requestAnimationFrame(loop)
   }
   draw(0)
+  cinema.wake()
   $('loading').hidden=true
   if(location.search.includes('test')){
-    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
+    window.testDrive={camera,player,input,s,keys,draw,renderer,scene,gpu,menu,audio,cars,tracks,rain,cinema,get fps(){return fps},get generated(){return generated},get baseFps(){return baseFps}}
   }
   start=last=performance.now()
   requestAnimationFrame(loop)
