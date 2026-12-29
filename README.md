@@ -4,6 +4,8 @@
 
 ## Choose a drive
 
+On an Xbox controller use the left stick or D-pad to navigate, **A** to select and **B** to go back. Move left or right to change a setting. **A** skips the finish camera. On the results screen move left or right between Race again, Free drive and Main menu, then press **A**. **B** goes straight to the main menu.
+
 **Start race** puts five cars on the grid. Choose 4, 6, 8 or 12 km. Hold the throttle through the countdown. Both roads count toward the finish. The first race at each distance has four CPU opponents. Choose Easy, Medium (default) or Hard in **Settings** before a race. Traffic stays at Light or above and police are disabled.
 
 Each distance keeps your four fastest runs. Only the fastest appears as the cyan **Best Ghost** with a diamond on the progress bar. It can pass through cars. The remaining three slots are physical CPU drivers. As you save more runs, these drivers use your recorded speed, lane choices and nitro as a guide. The drivers labeled Run 02 through Run 04 can still pass, collide and lose time. The clock stops at the stripe before the finish camera plays. Press **R** to restart a race or pause to return to free drive.

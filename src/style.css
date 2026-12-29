@@ -198,6 +198,10 @@ select{background:#233348;padding:6px;border-radius:4px}
 .palette input::-webkit-color-swatch-wrapper{padding:0}
 .palette input::-webkit-color-swatch{border-radius:50%;border:2px solid white}
 .palette :focus-visible{box-shadow:0 0 0 5px #ff651a}
+.gamepad #showroom button:focus,.gamepad #overlay :focus{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 6px #008eaa,0 0 24px #38deff80}
+.gamepad #showroom .palette button:focus{outline:3px solid #ff812e;outline-offset:1px;box-shadow:0 0 0 5px #112840}
+.gamepad #raceStart kbd{display:none}
+.gamepad #raceStart{justify-content:center}
 #showroom.customizing #wordmark{font-size:37px}
 #racePanel #lengthRow{margin:-10px 0 6px}
 #racePanel #raceBack,#resultHome{justify-content:center}

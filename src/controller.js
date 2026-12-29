@@ -39,43 +39,82 @@ export function controls(canvas,actions){
   }
   $('rumble').onchange=()=>{level=+$('rumble').value;stop()}
   addEventListener('blur',()=>{stop();drag=null})
-  function navigate(tap){
-    const panel=$('overlay').hidden?$('showroom'):$('overlay')
-    const nodes=Array.from(panel.querySelectorAll('input,select,button')).filter(el=>el.offsetWidth&&!el.disabled)
-    let index=nodes.indexOf(document.activeElement)
-    if(tap(1)){actions.pause();return}
-    if(tap(12)||tap(13)){
-      index=index<0?0:(index+(tap(13)?1:-1)+nodes.length)%nodes.length
-      nodes[index].focus()
+  let lastPanel=null,heldDirection=0,repeatAt=0,blockA=false,blockB=false
+  function navigate(p,buttons,tap){
+    const finish=$('overlay').hidden&&$('showroom').hidden
+    if(finish){
+      if(tap(0)||tap(1)||tap(9))actions.pause()
+      lastPanel=null
+      return
     }
-    const el=nodes[index]||nodes[0]
-    if(!el)return
-    if(el.tagName==='SELECT'){
-      if(tap(14)||tap(15)||tap(0)){
-        el.selectedIndex=(el.selectedIndex+(tap(14)?-1:1)+el.options.length)%el.options.length
-        el.dispatchEvent(new Event('change'));el.focus()
+    const panel=$('overlay').hidden?($('garage').hidden?$('homeActions'):$('garage')):
+      $('racePanel').hidden?$('mainPanel'):$('racePanel')
+    const results=panel===$('racePanel')&&!$('resultHome').hidden
+    const x=p.axes[0],y=p.axes[1]
+    const dir=buttons[12]?12:buttons[13]?13:buttons[14]?14:buttons[15]?15:
+      max(abs(x),abs(y))<.53?0:abs(y)>=abs(x)?(y<0?12:13):(x<0?14:15)
+    const now=performance.now(),changed=panel!==lastPanel
+    const move=dir&&(dir!==heldDirection||now>=repeatAt)
+    if(move)repeatAt=now+(dir===heldDirection?155:380)
+    heldDirection=dir;lastPanel=panel
+    if(tap(1)||tap(9)){
+      if(results&&tap(1))$('resultHome').click()
+      else actions.pause()
+      return
+    }
+    if(!changed&&!move&&!tap(0)&&panel.contains(document.activeElement))return
+    // Browser color pickers require pointer activation. Navigate the preset
+    // swatches instead, using their visual rows.
+    const nodes=Array.from(panel.querySelectorAll('input:not([type=color]),select,button,summary'))
+      .filter(el=>el.offsetWidth&&!el.disabled)
+    if(!nodes.length)return
+    let el=nodes.includes(document.activeElement)?document.activeElement:null
+    if(!el){
+      if(panel===$('racePanel'))el=$('raceStart')
+      else if(panel===$('garage'))el=panel.querySelector('#paintPalette [aria-pressed=true]')
+      el=el||nodes[0]
+      el.focus()
+    }
+    const step=dir===12||dir===14?-1:1
+    const horizontal=dir===14||dir===15
+    if(el.tagName==='SELECT'&&(move&&horizontal||tap(0))){
+      el.selectedIndex=(el.selectedIndex+(move?step:1)+el.options.length)%el.options.length
+      el.dispatchEvent(new Event('change'))
+    }else if(move){
+      let next=nodes[(nodes.indexOf(el)+step+nodes.length)%nodes.length]
+      if(panel===$('garage')&&!horizontal){
+        const rows=[...new Set(nodes.map(n=>n.offsetTop))]
+        const row=rows[(rows.indexOf(el.offsetTop)+step+rows.length)%rows.length]
+        const distance=n=>abs(n.offsetLeft+n.offsetWidth/2-el.offsetLeft-el.offsetWidth/2)
+        next=nodes.filter(n=>n.offsetTop===row).sort((a,b)=>distance(a)-distance(b))[0]
       }
+      next.focus()
+      next.scrollIntoView({block:'nearest',inline:'nearest'})
     }else if(tap(0))el.click()
   }
   function poll(dt,paused){
     let p
     try{
-      const pads=Array.from(navigator.getGamepads?.()||[]).filter(g=>g?.connected&&g.axes.length>=4&&g.buttons.length>=12)
+      const pads=Array.from(navigator.getGamepads?.()||[]).filter(g=>g?.connected&&g.axes.length>=2&&g.buttons.length>=10)
       p=pads.find(g=>g.buttons.some(b=>b.pressed))||pads.find(g=>g.index===pad?.index)||pads[0]
     }catch{}
     if(p?.index!==pad?.index||p?.id!==pad?.id){
       stop();pad=p
       actuator=p?.vibrationActuator?.playEffect?p.vibrationActuator:null
       trigger=!!actuator?.effects?.includes('trigger-rumble')
-      previous=[];failed=false;report()
+      previous=[];failed=false;lastPanel=null;heldDirection=0;report()
+      document.body.classList.toggle('gamepad',!!p)
     }
     const active=p&&document.hasFocus()
     const buttons=active?p.buttons.map(b=>b.pressed):[]
     const tap=i=>buttons[i]&&!previous[i]
     if(active&&buttons.some((b,i)=>b&&!previous[i]))actions.start()
-    if(tap(9))actions.pause()
-    else if(paused)navigate(tap)
+    blockA=buttons[0]&&(paused||blockA)
+    blockB=buttons[1]&&(paused||blockB)
+    if(paused&&active)navigate(p,buttons,tap)
     else if(active){
+      lastPanel=null;heldDirection=0
+      if(tap(9))actions.pause()
       if(tap(3))actions.camera()
       if(tap(2))actions.reset()
       if(tap(11))center()
@@ -93,11 +132,11 @@ export function controls(canvas,actions){
       }
     }
     view.rear=!!buttons[5]
-    if(!active)return {}
+    if(!active||paused)return {}
     const x=axis(p.axes[0])
     const gas=axis(p.buttons[7].value,.035),brake=axis(p.buttons[6].value,.035)
     const busy=buttons.some(Boolean)||gas||brake||x||axis(p.axes[1])||axis(p.axes[2],.15)||axis(p.axes[3],.15)
-    return {steer:x*(.45+.55*abs(x)),gas,brake,skid:buttons[0],boost:buttons[1],busy}
+    return {steer:x*(.45+.55*abs(x)),gas,brake,skid:buttons[0]&&!blockA,boost:buttons[1]&&!blockB,busy}
   }
   function feedback(s,now){
     if(s.crashPulse>0){
