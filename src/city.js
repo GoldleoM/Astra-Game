@@ -6,6 +6,7 @@ import {Reflector} from 'three/addons/objects/Reflector.js'
 import {point,heading,radial,center,PI} from './world'
 import {lights,enabled,fx} from './graphics'
 import {architecture} from './architecture'
+import {harbor} from './quay'
 
 // Wet asphalt uses a live planar view, warped by the aggregate and standing water.
 function pavement(tex){
@@ -14,12 +15,12 @@ function pavement(tex){
   mirror.rotation.x=-Math.PI/2
   const material=mirror.material
   Object.assign(material.uniforms,{storm:fx.storm,clock:fx.cloudTime})
-  Object.assign(material.uniforms,{gravel:{value:tex.aggregate},pools:{value:tex.rough},d:{value:0},head:lights,reflectivity:{value:1}})
+  Object.assign(material.uniforms,{gravel:{value:tex.aggregate},repairs:{value:tex.repairs},pools:{value:tex.rough},d:{value:0},head:lights,reflectivity:{value:1}})
   material.vertexShader=material.vertexShader.replace('void main()', 'varying vec3 world;void main()').replace('vUv =','world=(modelMatrix*vec4(position,1.)).xyz;vUv =')
   material.fragmentShader=`
   varying vec4 vUv;
   varying vec3 world;
-  uniform sampler2D tDiffuse,gravel,pools;
+  uniform sampler2D tDiffuse,gravel,pools,repairs;
   uniform float d,reflectivity;
   uniform vec3 storm;
   uniform float clock;
@@ -53,12 +54,20 @@ function pavement(tex){
     float x=abs(base)-gap-12.45;
     vec2 p=vec2(x,lon);
     vec3 chip=texture2D(gravel,p*.37).rgb;
+    vec3 wear=texture2D(repairs,p/vec2(14.4,42.)).rgb;
+    float lane=abs(mod(x,3.6)-1.8);
+    float tracks=1.-smoothstep(.08,.38,abs(lane-.82+(wear.r-.5)*.32+.075*sin(lon*.54)));
+    float seal=wear.g,repair=wear.b;
     float rough=texture2D(pools,p*vec2(.16,.074)).r;
     float pool=texture2D(pools,p*vec2(.36,.12)).r;
     float near=1.-smoothstep(17.,96.,abs(world.z));
     vec2 q=vUv.xy/vUv.w;
     vec2 n=(chip.gb-.5)*.062+vec2(.003,.02)*(rough-.54);
-    float puddle=smoothstep(.45,.83,pool+.23*chip.r);
+    float puddle=smoothstep(.43,.85,pool+.18*chip.r+.34*(wear.r-.5)+.12*tracks-.18*repair+.21*seal);
+    // Outside the quay rail the reflected city breaks up in long moving ripples.
+    float quay=step(base,0.)*smoothstep(15.25,16.6,x)*max(smoothstep(.61,.8,cos(lon*.015)),smoothstep(3.95,5.2,gap));
+    vec2 swell=texture2D(pools,p*vec2(.036,.19)+clock*vec2(.009,.025)).gb-.5;
+    n*=1.-.35*tracks+.48*repair;
     float footprint=length(fwidth(vec2(world.x,lon)));
     float splash=0.;
     vec2 waves=vec2(0.);
@@ -71,13 +80,14 @@ function pavement(tex){
       waves=wave.xy*visibility;
       splash=wave.z*visibility;
     }
-    q+=n*near*(1.-puddle*.79)+waves*vec2(.026,.049);
+    q+=mix(n*near*(1.-puddle*.79)+waves*vec2(.026,.049),swell*vec2(.027,.18),quay);
     vec3 reflection=vec3(0.);
     for(int i=-3;i<=3;i++){
       float f=float(i);
       reflection+=texture2D(tDiffuse,q+vec2(0.,.007)*f*(1.-puddle*.94)*near).rgb/7.;
     }
-    vec3 c=vec3(.015,.023,.043)*(.41+chip.r*1.63+rough*.31);
+    float asphalt=(.55+.94*wear.r)*(1.-.23*tracks-.44*repair-.53*seal);
+    vec3 c=vec3(.027,.032,.047)*(.36+chip.r*1.58+rough*.28)*asphalt;
     // Six 3.6 m lanes on each carriageway. Reverse the directional arrows
     // across the central reservation. Antialias the paint in metres.
     float aa=clamp(fwidth(x)*.52,.009,.27);
@@ -93,6 +103,7 @@ function pavement(tex){
     float arrow=max(tip,shaft)*step(abs(x),10.6);
     float stud=(1.-smoothstep(.019,.06,abs(lineDist-.158)))*(1.-smoothstep(.04,.095,abs(mod(lon,9.)-5.42)))*step(abs(x),9.);
     vec3 paint=vec3(.73,.47,.028)*median+vec3(.47,.51,.58)*(dash+stripe+arrow);
+    paint*=mix(1.,smoothstep(.15,.42,chip.r+.19*wear.r)*(1.-.55*seal),near*.75);
     c+=(paint*(.39+chip.r)+vec3(1.03,.93,.68)*stud)*(1.-smoothstep(34.,122.,abs(world.z)));
     float lampZ=mod(lon-3.+12.,24.)-12.;
     float lampX=x-8.36;
@@ -101,8 +112,10 @@ function pavement(tex){
     float reach=dot(delta,head.zw);
     float off=abs(dot(delta,vec2(-head.w,head.z)));
     float beam=(1.-smoothstep(.14,1.,abs(off-.76)/max(.01,reach*.28)))*smoothstep(2.,5.,reach)*(1.-smoothstep(7.,41.,reach));
-    c+=vec3(.16,.23,.36)*beam*(.1+chip.r+dash);
-    c+=reflectivity*reflection*(.14+.36*puddle+.13*chip.r+.16*(1.-near)+storm.x*.08+.54*splash);
+    c+=vec3(.16,.23,.36)*beam*((.1+chip.r)*asphalt+dash);
+    float fres=pow(1.-clamp(normalize(cameraPosition-world).y,0.,1.),4.);
+    float gloss=.076+.34*puddle+.11*chip.r+.17*fres+storm.x*.09+.54*splash+.075*tracks;
+    c+=reflectivity*reflection*mix(gloss,.68,quay);
     vec3 glint=mix(vec3(.16,.46,.93),vec3(.96,.18,.59),.5+.5*sin(world.x*.76+lon*.25));
     c+=glint*splash*(.17+.36*abs(waves.y))+.38*splash*beam;
     c+=vec3(.16,.25,.45)*storm.y*(.2+pool*.53);
@@ -130,7 +143,8 @@ export async function metropolis(scene,tex){
   const city=new T.Group();scene.add(city)
   const road=pavement(tex);city.add(road)
   const blocks=new Map(),box=new T.BoxGeometry()
-  const {wall,shop,stone}=await architecture(tex)
+  const {wall,shop,stone,retailMap}=await architecture(tex)
+  const waterfront=harbor(retailMap)
   const plain=new T.MeshBasicMaterial(),deck=new T.MeshStandardMaterial({map:tex.aggregate,color:0x778aaa,bumpMap:tex.rough,bumpScale:.09,roughness:.48})
   const metal=new T.MeshStandardMaterial({color:0x394a65,metalness:.64,roughness:.31})
   const planes=new T.PlaneGeometry()
@@ -329,6 +343,18 @@ export async function metropolis(scene,tex){
             put(wall,s+6*j,side*(36+rand()*54),hh*.5,14+rand()*10,hh,18,new T.Color(0,rand(),rand()),angle)
           }
         }else{
+          if(i===1){
+            const district=Math.floor(k/9)
+            const index=((k%9)+9)%9
+            const terminal=index===0&&district%2===0
+            const crane=(index===3||index===5)&&district%3!==1
+            if(terminal||crane){
+              const module=waterfront[+crane]
+              const yaw=PI*.5-tangent(s,-1)
+              put(module.material,s,crane?-23:-17.6,0,1,1,1,0xffffff,yaw,1,module.geometry)
+              put(lamps,s,crane?-22.3:-17,crane?18:10,24,6,1,crane?0xff8430:0x00cfff,yaw,.17,planes)
+            }
+          }
           put(metal,s,side*9.56,.53,.15,1.1,20.6)
           put(plain,s,side*9.52,1.1,.14,.067,20.6,0x39c2ff,angle,2.3)
           // Warm strings of market lights along the open quay.
@@ -403,7 +429,9 @@ export async function metropolis(scene,tex){
         base.z+=start
         group.userData.poles.push({id,base,mesh,i,matrix})
       })
-      if(mat!==lamps)mesh.layers.enable(1)
+      // The small car cubemap needs the skyline, facade light and signage.
+      // Railings, palms and individual lamp hardware stay in the road mirror.
+      if(mat!==lamps&&mat!==standard.material&&mat!==palm.material&&mat!==metal&&mat!==stone)mesh.layers.enable(1)
       mesh.receiveShadow=mat===deck
       group.add(mesh)
     }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'meshoptimizer/decoder'
 import model from '../assets/svj.glb'
 import occlusion from '../assets/svj-occlusion.bin'
 import carbon from '../assets/svj-weave.jpeg'
@@ -45,7 +46,7 @@ export async function car(scene,textures){
   const weave=await new T.TextureLoader().loadAsync(carbon)
   weave.flipY=false;weave.anisotropy=16;weave.colorSpace=T.SRGBColorSpace
   weave.wrapS=weave.wrapT=T.RepeatWrapping
-  const orange=new T.MeshPhysicalMaterial({color:0xfa4905,metalness:.43,roughness:.335,clearcoat:.76,clearcoatRoughness:.274,side:T.DoubleSide})
+  const orange=new T.MeshPhysicalMaterial({color:0xfa4905,metalness:.48,roughness:.32,clearcoat:.91,clearcoatRoughness:.225,side:T.DoubleSide})
   const glass=paint(0x0b1120,.65,.233)
   const plastic=new T.MeshPhysicalMaterial({map:weave,color:0xbac9df,metalness:.38,roughness:.375,clearcoat:.47,clearcoatRoughness:.235,side:T.DoubleSide})
   const chrome=paint(0xe2dfda,.94,.16),metal=paint(0x33363c,.73,.31),steel=paint(0xbabdc3,.82,.23)
@@ -84,7 +85,7 @@ export async function car(scene,textures){
     hub.position.copy(origin)
     return {id,hub,spin,origin}
   })
-  const gltf=await new GLTFLoader().parseAsync(model.buffer,'')
+  const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(model.buffer,'')
   gltf.scene.updateMatrixWorld(true)
   const parts=[],replayParts=[]
   gltf.scene.traverse(m=>{if(m.isMesh)parts.push(m)})
@@ -107,7 +108,11 @@ export async function car(scene,textures){
     const finish=caliper?paint(0xff6409,.32,.29):materials[mat]??(wheel?steel:black)
     const obj=new T.Mesh(geometry,finish)
     replayParts.push({geometry,mat,hub:wheels.indexOf(wheel),caliper,finish})
-    obj.name=name;obj.castShadow=!finish.transparent;obj.receiveShadow=true
+    obj.name=name
+    // The key light sees the silhouette. Internal brake and lamp geometry
+    // sits behind these panels and only adds depth-pass overdraw.
+    obj.castShadow=/CARROSSERIE|CARBONE|GLASS|WheelTire|Undercarriage/.test(mat)
+    obj.receiveShadow=true
     if(wheel){
       geometry.translate(-wheel.origin.x,-wheel.origin.y,-wheel.origin.z)
       ;(caliper?wheel.hub:wheel.spin).add(obj)

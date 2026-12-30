@@ -1,4 +1,5 @@
 import {build} from 'esbuild'
+import {packSVJ} from './tools/pack-svj.mjs'
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {basename,join} from 'node:path'
@@ -25,7 +26,7 @@ const binaries={name:'binary-assets',setup(b){
   b.onLoad({filter:/\.(bin|glb|wav|mp3|png|webp|jpeg|jpg)$/},async a=>{
     const image=/\.(png|webp|jpeg|jpg)$/.test(a.path)
     const packed=a.path.endsWith('.glb')
-    const raw=readFileSync(a.path)
+    const raw=a.path.endsWith('svj.glb')?await packSVJ(a.path):readFileSync(a.path)
     const data=packed?gzipSync(raw):a.path.endsWith('.png')?await sharp(raw).webp({quality:92,effort:5}).toBuffer():raw
     const name=basename(a.path).replace(/\.png$/,'.webp')+(packed?'.pack':'')
     const i=names.push({url:emit(name,data),size:data.length,image,packed})-1

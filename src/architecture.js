@@ -137,5 +137,5 @@ export async function architecture(tex){
   const uniforms={citySky:fx.citySky,grit:{value:tex.aggregate}}
   ;['office','apartments','stores','bars'].forEach((name,i)=>uniforms[name]={value:maps[i]})
   const mat=code=>new T.ShaderMaterial({vertexShader,fragmentShader:shared+code,uniforms})
-  return {wall:mat(facade),shop:mat(storefront),stone:mat(stone)}
+  return {wall:mat(facade),shop:mat(storefront),stone:mat(stone),retailMap:maps[2]}
 }

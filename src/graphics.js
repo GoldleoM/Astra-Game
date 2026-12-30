@@ -4,6 +4,8 @@ import {upscaler} from './upscale'
 import night from '../assets/night.png'
 import ice from '../assets/ice.webp'
 import grit from '../assets/grit.webp'
+import repairsMap from '../assets/repairs.webp'
+import cumulus from '../assets/cumulus.bin'
 
 export const features=['Neon underlights','','','Ambient occlusion','Environment lighting','Soft shadows','Street reflections','','','Headlight beams','Motion blur','Color grade']
 export const switches=features.map(()=>({value:1}))
@@ -18,8 +20,8 @@ export const enabled=n=>switches[n].value===1
 
 export async function loadTextures(){
   const loader=new T.TextureLoader()
-  const [rough,aggregate]=await Promise.all([ice,grit].map(url=>loader.loadAsync(url)))
-  for(const tex of [rough,aggregate]){
+  const [rough,aggregate,repairs]=await Promise.all([ice,grit,repairsMap].map(url=>loader.loadAsync(url)))
+  for(const tex of [rough,aggregate,repairs]){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
     tex.anisotropy=16
     tex.flipY=false
@@ -37,16 +39,48 @@ export async function loadTextures(){
   cloudMap.value=noise
   citySky.value=await loader.loadAsync(night)
   citySky.value.colorSpace=T.SRGBColorSpace
-  return {rough,aggregate}
+  return {rough,aggregate,repairs}
 }
 
 const skyFn=`
 uniform sampler2D citySky;
 uniform sampler2D cloudMap;
+uniform highp sampler3D cloudDensity;
+uniform int cloudSteps;
+uniform float cloudDistance;
 uniform float cloudTime;
 uniform vec3 storm;
 uniform float dark;
 uniform vec3 sun;
+// Integrate from cloud base toward the anvil. A second lookup on the
+// lit side estimates how much of the distant glow reaches the sample.
+vec3 bank(vec3 sky,vec3 ray,float flash,float ridge){
+  float up=max(.12,ray.y);
+  vec3 wind=vec3(cloudTime*.0013,0.,-cloudTime*.00065-cloudDistance*.000045);
+  vec3 dir=ray/up;
+  vec3 light=normalize(vec3(sin(storm.z),.74,-cos(storm.z)));
+  vec3 sum=vec3(0.);
+  float transmission=1.;
+  float dt=1./float(cloudSteps);
+  for(int i=0;i<12;i++){
+    if(i>=cloudSteps||transmission<.025)break;
+    float h=(float(i)+.5)*dt;
+    vec3 p=dir*(.096+.084*h)+wind;
+    p.y=h*.43;
+    float f=texture(cloudDensity,p).r;
+    float detail=texture(cloudDensity,p*5.7+wind*.7).r;
+    float layer=smoothstep(0.,.24,h)*(1.-smoothstep(.66,1.,h));
+    float density=smoothstep(.41,.78,f+.39*(detail-.5)+.14*ridge)*layer;
+    float alpha=1.-exp(-density*dt*3.45/max(.34,up));
+    float sunward=texture(cloudDensity,p+light*.058).r;
+    float exposed=clamp(.34+(f-sunward)*1.85+.33*h+.23*(detail-.5),.0,1.);
+    vec3 color=mix(vec3(.006,.011,.031),vec3(.13,.205,.34),exposed*exposed);
+    color+=vec3(.59,.68,1.)*flash*(.38+exposed)*(.38+h);
+    sum+=transmission*alpha*color;
+    transmission*=1.-alpha;
+  }
+  return sum+sky*transmission;
+}
 vec3 skyColor(vec3 r){
   float az=atan(r.x,-r.z);
   float el=asin(clamp(r.y,-1.,1.));
@@ -66,6 +100,8 @@ vec3 skyColor(vec3 r){
     float dx=atan(sin(az-storm.z),cos(az-storm.z));
     float flash=storm.y*exp(-2.8*dx*dx);
     overcast+=vec3(.52,.66,1.)*flash*(.27+ridge);
+    if(cloudSteps>0&&el>.055&&storm.x>0.)
+      overcast=mix(overcast,bank(clearSky*.76,r,flash,ridge),smoothstep(.055,.18,el));
     vec3 sky=mix(col*(.77-.18*storm.x),mix(clearSky,overcast,storm.x),smoothstep(.31-.247*storm.x,.69-.52*storm.x,el));
     if(flash>.008&&el>.07){
       float bend=.12*(texture2D(cloudMap,vec2(el*.045,storm.z)).r-.5)
@@ -81,8 +117,14 @@ vec3 skyColor(vec3 r){
   return vec3(.01,.03,.08);
 }`
 export function lighting(scene,renderer){
+  const density=new T.Data3DTexture(cumulus,64,64,64)
+  density.format=T.RedFormat
+  density.wrapS=density.wrapT=density.wrapR=T.RepeatWrapping
+  density.minFilter=density.magFilter=T.LinearFilter
+  density.needsUpdate=true
+  const cloudSteps={value:0},cloudDistance={value:0}
   const dome=new T.Mesh(new T.SphereGeometry(50,64,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir},...fx},
+    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir},cloudSteps,cloudDistance,cloudDensity:{value:density},...fx},
     vertexShader:`varying vec3 ray;
     void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
     fragmentShader:defs+skyFn+`
@@ -90,7 +132,8 @@ export function lighting(scene,renderer){
     void main(){gl_FragColor=vec4(skyColor(normalize(ray)),1.);}`
   }))
   dome.frustumCulled=false
-  dome.renderOrder=-100
+  // Let opaque towers occlude expensive cloud pixels before shading the sky.
+  dome.renderOrder=100
   const environment=citySky.value.clone()
   environment.mapping=T.EquirectangularReflectionMapping
   environment.needsUpdate=true
@@ -113,6 +156,8 @@ export function lighting(scene,renderer){
   scene.add(blue,pink)
   return (x,quality,night,d,time,chase)=>{
     cloudTime.value=time
+    cloudDistance.value=d
+    cloudSteps.value=quality===3?12:quality===0?7:0
     dark.value=night?1:0
     scene.fog.density=night?.00194:.00153
     scene.fog.color.setHex(night?0x27375e:0x7496af)

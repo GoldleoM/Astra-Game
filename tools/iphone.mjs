@@ -4,7 +4,10 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const browser=await webkit.launch({headless:true,executablePath:process.env.WEBKIT_PATH||undefined})
 try{
- const page=await browser.newPage({...devices['iPhone 13']})
+ const phone=devices['iPhone 13']
+ // Start in standalone mode at the screen dimensions. WebKit otherwise
+ // retains the device preset's toolbar inset until the first rotation.
+ const page=await browser.newPage({...phone,viewport:phone.screen})
  if(process.argv[2]){
    await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}))
    const url=process.argv[2]==='local'?pathToFileURL('index.html').href:process.argv[2]

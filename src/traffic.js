@@ -300,7 +300,11 @@ export async function traffic(scene,probe){
       c.roll+=(clamp(c.speed*c.speed*bend*.0016+c.yawRate*.02+c.crossAccel*.004,-.052,.052)-c.roll)*dt*7
       c.yawRate-=dt*(c.rotation*(c.contact?1:14)+c.yawRate*(c.contact?1.8:6))
       c.rotation+=c.yawRate*dt
-      c.vx*=Math.exp(-dt*3.8);c.vd*=Math.exp(-dt*3.8)
+      // Tire scrub limits sideways recovery. A heavy shunted vehicle
+      // carries its impulse instead of snapping back to the lane spline.
+      const recovery=c.contact?Math.min(3.3,8.6/Math.max(1,Math.hypot(c.vx,c.vd))):3.8
+      const damping=Math.exp(-dt*recovery)
+      c.vx*=damping;c.vd*=damping
       c.offset=(c.offset+c.vx*dt)*Math.exp(-dt*(c.scrape?0:c.contact?.15:1.24))
       c.d+=dt*(dir*c.speed*Math.cos(c.angle)+c.vd)
       c.x=center(c.d)+laneX(c.d,dir,c.lane)+c.offset
@@ -317,7 +321,12 @@ export async function traffic(scene,probe){
       return c
     })
   }
-  function show(s,clear=false){
+  const view=new T.Frustum(),projection=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),3.4)
+  function show(s,clear=false,camera){
+    if(camera){
+      camera.updateMatrixWorld()
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    }
     for(const b of batches)b.count=0
     shadow.count=halo.count=0
     chase.show(s)
@@ -325,6 +334,15 @@ export async function traffic(scene,probe){
     if(route===3&&!clear)for(const c of (chase.units.length?fleet.concat(chase.units):fleet)){
       const z=s.d-c.d,dist=Math.hypot(z,c.x-center(s.d)-s.x)
       if(dist>318)continue
+      // Test both the visible car and its image mirrored through the road.
+      // Instancing otherwise submits every behind-camera vehicle twice.
+      if(camera){
+        bounds.center.set(c.x,.8,z)
+        if(!view.intersectsSphere(bounds)){
+          bounds.center.y=-.8
+          if(!view.intersectsSphere(bounds))continue
+        }
+      }
       const b=batches[3*c.model+(dist>32?2:dist>11?1:0)]
       obj.position.set(c.x,.015,z)
       obj.rotation.set(0,-c.angle-c.rotation+(c.dir<0?Math.PI:0),0)

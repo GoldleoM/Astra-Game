@@ -15,14 +15,26 @@ export function resolveContact(s,c,ma=1620){
     if(overlap<=0)return
     if(overlap<depth){depth=overlap;const side=sep<0?-1:1;nx=i*side;nz=j*side}
   }
-  // Midpoint of the overlapping interval on the tangent. Glancing contacts
-  // have longer moment arms, so a clipped bumper turns more than a door.
+  // Clip the incident corner against the reference face. Using the whole
+  // projected silhouette puts an angled bumper impact near the door instead.
   const tx=nz,tz=-nx,along=x*tx+z*tz,A=extA(tx,tz),B=extB(tx,tz)
-  const mid=(Math.max(along-A,-B)+Math.min(along+A,B))*.5
+  const lo=Math.max(along-A,-B),hi=Math.min(along+A,B)
+  let mid=(lo+hi)*.5
+  function clip(sin,cos,w,l,sign,offset){
+    const right=nx*cos-nz*sin,front=nx*sin+nz*cos
+    const tilt=Math.min(Math.abs(right),Math.abs(front))
+    if(tilt<.0001)return
+    const corner=offset+sign*(Math.sign(right)*w*front-Math.sign(front)*l*right)
+    // As the faces become parallel the contact patch widens continuously.
+    const weight=Math.min(1,tilt*Math.min(w,l)/(.028+depth*.5))
+    mid+=weight*(clamp(corner,lo,hi)-mid)
+  }
+  clip(a,b,1,2.37,-1,along)
+  clip(u,v,width,length,1,0)
   const na=extA(nx,nz),nb=extB(nx,nz)
   const ax=tx*(mid-along)-nx*na,az=tz*(mid-along)-nz*na
   const bx=tx*mid+nx*nb,bz=tz*mid+nz*nb
-  const mb=c.mass,ia=ma*(2480/1620),ib=mb*1.78
+  const mb=c.mass,ia=ma*(2480/1620),ib=mb*(width*width+length*length)*.265
   // A sustained bumper scrape should separate the bodies while preserving
   // tangential speed and steering input. Only the first hit gets full friction.
   const sliding=c.scrape>0
@@ -38,10 +50,20 @@ export function resolveContact(s,c,ma=1620){
   const dz=s.forward*b-s.sideSpeed*a-s.omega*ax-(c.dir*c.speed*Math.cos(c.angle)+c.vd-c.yawRate*bx)
   const closing=-(dx*nx+dz*nz)
   if(closing<=0)return
-  const inverse=(i,j)=>1/ma+1/mb+(az*i-ax*j)**2/ia+(bz*i-bx*j)**2/ib
-  const normal=(closing+(closing>2?Math.min(5,closing*.23):0))/inverse(nx,nz)
-  const drag=(sliding?.018:.13)*normal
-  const friction=clamp(-(dx*tx+dz*tz)/inverse(tx,tz),-drag,drag)
+  // Solve the coupled normal and tangential impulses at the contact point.
+  // For sliding contact solve again on the Coulomb friction boundary.
+  const an=az*nx-ax*nz,bn=bz*nx-bx*nz,at=az*tx-ax*tz,bt=bz*tx-bx*tz
+  const inv=1/ma+1/mb,nn=inv+an*an/ia+bn*bn/ib,tt=inv+at*at/ia+bt*bt/ib
+  const nt=an*at/ia+bn*bt/ib
+  const rebound=closing+(sliding?0:Math.min(3.8,Math.max(0,closing-1.3)*.21))
+  const tangent=dx*tx+dz*tz,mu=sliding?.018:.16
+  let friction=(-tangent*nn-nt*rebound)/(nn*tt-nt*nt)
+  let normal=(rebound-nt*friction)/nn
+  if(Math.abs(friction)>mu*normal){
+    const ratio=mu*Math.sign(friction)
+    normal=rebound/(nn+ratio*nt)
+    friction=normal*ratio
+  }
   const fx=normal*nx+friction*tx,fz=normal*nz+friction*tz
   s.forward=clamp(s.forward+(a*fx+b*fz)/ma,-11,77)
   s.sideSpeed+=(b*fx-a*fz)/ma
