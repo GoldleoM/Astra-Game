@@ -1,0 +1,97 @@
+{
+  "name": "AstraFinish",
+  "label": "Graph",
+  "type": "graph",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "parameters": {},
+  "nodes": [
+    {
+      "name": "flake",
+      "type": "perlin",
+      "node_position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "scale_x": 498,
+        "scale_y": 498,
+        "persistence": 0.72,
+        "iterations": 3
+      }
+    },
+    {
+      "name": "mist",
+      "type": "perlin",
+      "node_position": {
+        "x": 0,
+        "y": 350
+      },
+      "parameters": {
+        "scale_x": 11,
+        "scale_y": 7,
+        "persistence": 0.67,
+        "iterations": 7
+      }
+    },
+    {
+      "name": "beads",
+      "type": "voronoi",
+      "node_position": {
+        "x": 0,
+        "y": 700
+      },
+      "parameters": {
+        "intensity": 1,
+        "randomness": 1,
+        "scale_x": 120,
+        "scale_y": 120,
+        "stretch_x": 1,
+        "stretch_y": 1
+      }
+    },
+    {
+      "name": "Material",
+      "type": "material",
+      "node_position": {
+        "x": 520,
+        "y": 250
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "metallic": 1,
+        "roughness": 1,
+        "resolution": 1,
+        "size": 11
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "flake",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "mist",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 1
+    },
+    {
+      "from": "beads",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 # Astra
 
-[Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. This is the whole game, including models, textures and sound. It runs offline without a server or Blender. The standalone file is about 52 MiB, so the initial load takes a few seconds. Reload an already open copy to pick up changes.
+[Drive on Firebase](https://astra-drive-goldleom.web.app/). For offline play, run `npm ci` and `npm run build` in a fresh checkout. Double-click **index.html** and open it with a WebGL 2 browser. The standalone file is about 66 MiB, including models, textures and sound. It runs offline without a server or Blender. Reload an already open copy to pick up changes.
+
+See [the graphics and asset workflow](docs/astra-resources.md) for source files, offline tools and optional import formats.
 
 ## Choose a drive
 
@@ -99,4 +101,6 @@ Run `npm test` with Chrome installed. This exercises the offline build, checks W
 
 Run `npm run web` to build the hosted files in `dist/`. Pushes to main publish the game through Firebase Hosting. Use `node tools/hosted.mjs` to verify the local hosted build or pass the deployed URL as its first argument.
 
-Run `npm run benchmark` on Windows with Chrome, NVIDIA drivers and the Windows GPU counters available. Each run holds throttle in a 1920×1080 headless Chrome window. See `benchmark.json`. Browser RAM is summed private allocation in MiB, browser VRAM is dedicated GPU allocation in MiB, and CPU is averaged across logical processors. GPU and total VRAM from nvidia-smi include other apps. The Windows 3D-engine sample only covers the busiest measured browser engine. Results depend on other GPU activity, power settings and browser scheduling.
+Run `npm run benchmark` after building. Chrome drives for 15 seconds after warmup on Extreme, with upscaling and frame generation disabled. The test checks the actual 1920×1080 scene target, four MSAA samples, output buffer and number of main scene renders. Results go to `benchmark-native.json`. Use `npm run benchmark -- --headed` for a visible window. F3 in game reports the rolling 1% low from the slowest 1% of up to 900 scene intervals.
+
+Run `npm run benchmark:system` on Windows for the separate resource test with NVIDIA drivers and Windows GPU counters. See `benchmark.json`. Browser RAM is summed private allocation in MiB, browser VRAM is dedicated GPU allocation in MiB, and CPU is averaged across logical processors. GPU and total VRAM from nvidia-smi include other apps. The Windows 3D-engine sample only covers the busiest measured browser engine. Results depend on other GPU activity, power settings and browser scheduling.

@@ -108,7 +108,7 @@ const storefront=`
     vec3 view=normalize(eye);
     float f=pow(1.-abs(dot(view,face)),3.);
     float glass=smoothstep(.035,.09,local.y)*(1.-smoothstep(.68,.8,local.y));
-    float grain=texture2D(grit,local*vec2(2.,1.)).r;
+    float grain=texture2D(grit,local*vec2(2.,1.)).g;
     c*=style.g*(.89+.22*grain);
     c+=reflected(view,face)*glass*(.06+.22*f);
     c*=.62+.38*smoothstep(.0,.075,min(local.x,1.-local.x));
@@ -118,10 +118,13 @@ const storefront=`
 const stone=`
   void main(){
     vec2 st=local*extent;
-    float grain=texture2D(grit,st*.29).r;
+    vec3 scan=texture2D(grit,st*.25).rgb;
+    float grain=scan.g;
     vec2 seam=abs(fract(st*vec2(.7,1.2))-.5);
     float joint=1.-smoothstep(.482,.498,max(seam.x,seam.y));
     vec3 n=normalize(face);
+    vec3 tangent=normalize(cross(abs(n.y)>.95?vec3(0.,0.,1.):vec3(0.,1.,0.),n));
+    n=normalize(n+.23*((scan.r-.5)*tangent+(scan.b-.5)*cross(n,tangent)));
     vec3 view=normalize(eye);
     float f=pow(1.-abs(dot(n,view)),3.);
     vec3 c=style*(.28+.38*grain)*(.84+.16*joint)*(.73+.21*n.y+.11*n.z);
@@ -134,7 +137,7 @@ export async function architecture(tex){
   const loader=new T.TextureLoader()
   const maps=await Promise.all([tower,homes,retail,shops].map(path=>loader.loadAsync(path)))
   for(const t of maps){t.colorSpace=T.SRGBColorSpace;t.anisotropy=16}
-  const uniforms={citySky:fx.citySky,grit:{value:tex.aggregate}}
+  const uniforms={citySky:fx.citySky,grit:{value:tex.panels}}
   ;['office','apartments','stores','bars'].forEach((name,i)=>uniforms[name]={value:maps[i]})
   const mat=code=>new T.ShaderMaterial({vertexShader,fragmentShader:shared+code,uniforms})
   return {wall:mat(facade),shop:mat(storefront),stone:mat(stone),retailMap:maps[2]}

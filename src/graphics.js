@@ -3,7 +3,12 @@ import {interpolator} from './interpolate'
 import {upscaler} from './upscale'
 import night from '../assets/night.png'
 import ice from '../assets/ice.webp'
-import grit from '../assets/grit.webp'
+import grit from '../assets/aggregate.webp'
+import clearcoat from '../assets/finish.webp'
+import concrete from '../assets/panels.webp'
+import pavers from '../assets/pavement.webp'
+import panorama from '../assets/bund.webp'
+import lightingData from '../assets/lighting.json'
 import repairsMap from '../assets/repairs.webp'
 import cumulus from '../assets/cumulus.bin'
 
@@ -11,7 +16,7 @@ export const features=['Neon underlights','','','Ambient occlusion','Environment
 export const switches=features.map(()=>({value:1}))
 export const fx=Object.fromEntries(switches.map((x,i)=>['f'+i,x]))
 const defs=features.map((_,i)=>'uniform float f'+i+';').join('\n')
-export const sunDir=new T.Vector3(-.303,.211,-1).normalize()
+export const sunDir=new T.Vector3(...lightingData.moon).normalize()
 export const lensFlare={value:1}
 export const lights={value:new T.Vector4()}
 const citySky={value:null},dark={value:0},cloudTime={value:0},cloudMap={value:null}
@@ -20,8 +25,9 @@ export const enabled=n=>switches[n].value===1
 
 export async function loadTextures(){
   const loader=new T.TextureLoader()
-  const [rough,aggregate,repairs]=await Promise.all([ice,grit,repairsMap].map(url=>loader.loadAsync(url)))
-  for(const tex of [rough,aggregate,repairs]){
+  const [rough,aggregate,repairs,panels,tiles,bund,sky,finish]=await Promise.all(
+    [ice,grit,repairsMap,concrete,pavers,panorama,night,clearcoat].map(url=>loader.loadAsync(url)))
+  for(const tex of [rough,aggregate,repairs,panels,tiles,finish]){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
     tex.anisotropy=16
     tex.flipY=false
@@ -37,13 +43,17 @@ export async function loadTextures(){
   noise.magFilter=noise.minFilter=T.LinearFilter
   noise.needsUpdate=true
   cloudMap.value=noise
-  citySky.value=await loader.loadAsync(night)
+  citySky.value=sky
   citySky.value.colorSpace=T.SRGBColorSpace
-  return {rough,aggregate,repairs}
+  bund.colorSpace=T.SRGBColorSpace
+  bund.wrapS=T.RepeatWrapping
+  fx.bund={value:bund}
+  return {rough,aggregate,repairs,panels,tiles,finish}
 }
 
 const skyFn=`
 uniform sampler2D citySky;
+uniform sampler2D bund;
 uniform sampler2D cloudMap;
 uniform highp sampler3D cloudDensity;
 uniform int cloudSteps;
@@ -87,6 +97,10 @@ vec3 skyColor(vec3 r){
   if(dark>.5){
     float s=1.-abs(mod(.5+az*.399,2.)-1.);
     vec3 col=texture2D(citySky,vec2(s,clamp(.13+1.53*el,.04,1.))).rgb;
+    // Distant lit towers across the bay. Keep the promenade below the horizon.
+    vec3 bay=texture2D(bund,vec2(.75+.159155*az,clamp(.509+.264*el,.509,.85))).rgb;
+    float waterfront=smoothstep(.04,.48,-r.x)*(1.-smoothstep(.12,.36,el));
+    col=mix(col,bay*vec3(.72,.85,1.08),waterfront*.86);
     vec2 p=.011*r.xz/max(.095,r.y)+vec2(.00028,.00014)*cloudTime;
     float n=.52*texture2D(cloudMap,p).r+.25*texture2D(cloudMap,p*2.08).r+
       .14*texture2D(cloudMap,p*4.35).r+.075*texture2D(cloudMap,p*8.23).r+
@@ -103,6 +117,10 @@ vec3 skyColor(vec3 r){
     if(cloudSteps>0&&el>.055&&storm.x>0.)
       overcast=mix(overcast,bank(clearSky*.76,r,flash,ridge),smoothstep(.055,.18,el));
     vec3 sky=mix(col*(.77-.18*storm.x),mix(clearSky,overcast,storm.x),smoothstep(.31-.247*storm.x,.69-.52*storm.x,el));
+    float angle=length(r-sun);
+    float halo=.19*exp(-angle*8.)+.44*exp(-angle*48.);
+    float disc=1.-smoothstep(.009,.0105,angle);
+    sky+=vec3(.68,.82,1.)*(disc*1.9+halo)*(1.-smoothstep(.38,.91,n))*(1.-.96*storm.x);
     if(flash>.008&&el>.07){
       float bend=.12*(texture2D(cloudMap,vec2(el*.045,storm.z)).r-.5)
           +.033*(texture2D(cloudMap,vec2(el*.34,storm.z)).r-.5)
@@ -134,12 +152,15 @@ export function lighting(scene,renderer){
   dome.frustumCulled=false
   // Let opaque towers occlude expensive cloud pixels before shading the sky.
   dome.renderOrder=100
-  const environment=citySky.value.clone()
+  const environment=fx.bund.value.clone()
   environment.mapping=T.EquirectangularReflectionMapping
   environment.needsUpdate=true
   dome.layers.enable(1)
   scene.add(dome)
   scene.environment=environment
+  // cmgen's unscaled radiance coefficients. Three applies the cosine kernel.
+  const diffuse=new T.LightProbe(new T.SphericalHarmonics3().fromArray(lightingData.sh))
+  scene.add(diffuse)
   scene.environmentIntensity=.56
   scene.fog=new T.FogExp2(0xb7c8db,.00225)
   const skyLight=new T.HemisphereLight(0xc4dcff,0xb4bfd6,1.03)
@@ -164,6 +185,7 @@ export function lighting(scene,renderer){
     skyLight.color.setHex(night?0x98c6ff:0xc4dcff)
     skyLight.groundColor.setHex(night?0x392445:0xb4bfd6)
     const storm=fx.storm.value
+    diffuse.intensity=enabled(4)?.092-.034*storm.x:0
     skyLight.intensity=.61-.16*storm.x+1.62*storm.y
     key.intensity=1.12-.19*storm.x+4.4*storm.y
     key.color.setHex(night?0x8eb2ff:0xffdfb0)

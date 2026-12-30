@@ -7,6 +7,7 @@ import {point,heading,radial,center,PI} from './world'
 import {lights,enabled,fx} from './graphics'
 import {architecture} from './architecture'
 import {harbor} from './quay'
+import {docks,marquee} from './docks'
 
 // Wet asphalt uses a live planar view, warped by the aggregate and standing water.
 function pavement(tex){
@@ -53,7 +54,7 @@ function pavement(tex){
     float base=world.x-(9.*sin(lon*.014-.94)+4.*sin(lon*.028+1.83)+13.*sin(.019*lon-1.35)+4.6*cos(.037*lon+.67)+6.*sin(.009*lon));
     float x=abs(base)-gap-12.45;
     vec2 p=vec2(x,lon);
-    vec3 chip=texture2D(gravel,p*.37).rgb;
+    vec3 chip=texture2D(gravel,p/3.).grb;
     vec3 wear=texture2D(repairs,p/vec2(14.4,42.)).rgb;
     float lane=abs(mod(x,3.6)-1.8);
     float tracks=1.-smoothstep(.08,.38,abs(lane-.82+(wear.r-.5)*.32+.075*sin(lon*.54)));
@@ -62,7 +63,7 @@ function pavement(tex){
     float pool=texture2D(pools,p*vec2(.36,.12)).r;
     float near=1.-smoothstep(17.,96.,abs(world.z));
     vec2 q=vUv.xy/vUv.w;
-    vec2 n=(chip.gb-.5)*.062+vec2(.003,.02)*(rough-.54);
+    vec2 n=(chip.gb-.5)*vec2(.033,-.033)+vec2(.003,.02)*(rough-.54);
     float puddle=smoothstep(.43,.85,pool+.18*chip.r+.34*(wear.r-.5)+.12*tracks-.18*repair+.21*seal);
     // Outside the quay rail the reflected city breaks up in long moving ripples.
     float quay=step(base,0.)*smoothstep(15.25,16.6,x)*max(smoothstep(.61,.8,cos(lon*.015)),smoothstep(3.95,5.2,gap));
@@ -143,9 +144,19 @@ export async function metropolis(scene,tex){
   const city=new T.Group();scene.add(city)
   const road=pavement(tex);city.add(road)
   const blocks=new Map(),box=new T.BoxGeometry()
-  const {wall,shop,stone,retailMap}=await architecture(tex)
+  const [{wall,shop,stone,retailMap},updateDocks,billboard]=await Promise.all([architecture(tex),docks(city),marquee()])
   const waterfront=harbor(retailMap)
-  const plain=new T.MeshBasicMaterial(),deck=new T.MeshStandardMaterial({map:tex.aggregate,color:0x778aaa,bumpMap:tex.rough,bumpScale:.09,roughness:.48})
+  const plain=new T.MeshBasicMaterial(),deck=new T.MeshStandardMaterial({map:tex.tiles,normalMap:tex.tiles,color:0x7888a1,roughness:.42})
+  tex.tiles.repeat.set(2.62,3.12)
+  deck.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 tile=texture2D(map,vMapUv).rgb;
+      diffuseColor.rgb*=.16+.79*tile.g;
+    `).replace('#include <normal_fragment_maps>',`
+      vec3 slope=vec3((tile.rb-.5)*vec2(1.,-1.),1.);
+      normal=normalize(tbn*slope);
+    `)
+  }
   const metal=new T.MeshStandardMaterial({color:0x394a65,metalness:.64,roughness:.31})
   const planes=new T.PlaneGeometry()
   const signs=[sign('夜景酒店','#ff4096',true),sign('電脳都市','#3eeaff',true),sign('不夜城','#ff8148',true),sign('深夜食堂','#ff45cd',true)]
@@ -416,7 +427,8 @@ export async function metropolis(scene,tex){
       put(wall,s,0,14.4,span,4.2,5.8,new T.Color(0,.55,.96))
       put(metal,s,0,12.1,span,.45,6)
       put(plain,s,0,11.8,span,.083,5.9,0x385bff,-heading(s),1.4)
-      put(store[Math.abs(k)%4],s-3.1,0,13.7,7.6,1.65,1,0xffffff,-heading(s),1,planes)
+      if(billboard&&k%2===0)put(billboard,s-3.1,0,14.4,8,4,1,0xffffff,-heading(s),1,planes)
+      else put(store[Math.abs(k)%4],s-3.1,0,13.7,7.6,1.65,1,0xffffff,-heading(s),1,planes)
     }
     group.userData.poles=[]
     for(const [mat,{geom,list}] of batches){
@@ -442,6 +454,7 @@ export async function metropolis(scene,tex){
   return (d,on,dt,quality,rw)=>{
     city.visible=on
     if(!on)return
+    updateDocks(d,dt,quality)
     const width=quality===3?Math.min(3200,Math.max(1024,Math.ceil(rw/16)*16)):[Math.min(2048,Math.max(1280,Math.ceil(rw/16)*16)),1280,896][quality]
     road.getRenderTarget().setSize(width,width*9/16)
     road.material.uniforms.d.value=d

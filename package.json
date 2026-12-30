@@ -9,7 +9,12 @@
     "test:ghost": "node tools/ghost.mjs",
     "web": "node web.mjs",
     "build": "node build.mjs",
-    "benchmark": "node tools/benchmark.mjs"
+    "benchmark": "node tools/native-benchmark.mjs",
+    "benchmark:system": "node tools/benchmark.mjs",
+    "studio:surfaces": "node tools/surfaces.mjs",
+    "studio": "node tools/studio.mjs",
+    "studio:finish": "node tools/finish.mjs",
+    "studio:lighting": "node tools/light-bake.mjs"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +29,8 @@
     "@fontsource/barlow-condensed": "^6.0.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
+    "@takram/three-geospatial": "^0.9.1",
+    "astronomy-engine": "^2.1.19",
     "esbuild": "^0.28.2",
     "meshoptimizer": "^1.3.0",
     "playwright-core": "^1.66.1",

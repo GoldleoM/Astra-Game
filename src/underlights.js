@@ -63,7 +63,7 @@ export function underlights(root,body,tex){
       uniform float intensity,reflections;
       void main(){
         vec2 p=abs(local);
-        float grain=texture2D(aggregate,street*.37).r;
+        float grain=texture2D(aggregate,street/3.).g;
         float water=texture2D(wet,street*vec2(.16,.074)).r;
         vec2 side=vec2(p.x-.89,max(0.,abs(local.y-.12)-.92));
         vec2 end=vec2(max(0.,p.x-.63),p.y-(local.y<0.?1.98:1.84));

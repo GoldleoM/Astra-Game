@@ -358,6 +358,15 @@ async function main(){
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('blur',()=>{keys.clear();if(victory)raceMenu();else if((s.speed>0||race.active)&&!paused)menu(true)})
   const display=$('stats')
+  // A bounded sample of actual scene draws, excluding interpolated frames.
+  const intervals=new Float32Array(900)
+  let samples=0,previousDraw=0
+  function frameLow(){
+    if(samples<100)return 'Measuring render lows…'
+    const sorted=intervals.slice(0,Math.min(samples,intervals.length)).sort()
+    const tail=sorted.subarray(-Math.ceil(sorted.length*.01))
+    return '1% low  '+Math.round(1000*tail.length/tail.reduce((sum,t)=>sum+t,0))+' render FPS'
+  }
   function draw(realDt,replay=false){
     const slow=victory?(reduced.matches?.12:finishSpeed(victory)):slowFactor(s),dt=realDt*slow
     if(victory){
@@ -458,7 +467,13 @@ async function main(){
     last=now
     pad=input.poll(elapsed,paused||lobby.active||!!victory)
     if(!paused||dirty){
+      const renders=baseFrames
       draw(paused?0:elapsed,gen>1&&post.pending&&!dirty)
+      if(!stats||paused||lobby.active||document.hidden){samples=previousDraw=0}
+      else if(baseFrames!==renders){
+        if(previousDraw)intervals[samples++%intervals.length]=now-previousDraw
+        previousDraw=now
+      }
       if(!paused&&!lobby.active&&!victory){phone.feedback(s,now);input.feedback(s,now)}
       dirty=false
       frames++
@@ -466,11 +481,12 @@ async function main(){
         baseFps=Math.round(1000*baseFrames/(now-start));baseFrames=0
         fps=Math.round(1000*frames/(now-start));frames=0;start=now
         display.textContent=[gen>1?fps+' display / '+baseFps+' render FPS  ·  '+gen+'×':fps+' FPS   '+(1000/Math.max(fps,1)).toFixed(1)+' ms',(scale<1?rw+'×'+rh+' → ':'')+gl.drawingBufferWidth+'×'+gl.drawingBufferHeight+'   '+$('quality').value,
+          frameLow(),
           renderer.info.render.calls+' calls   '+(renderer.info.render.triangles/1000).toFixed()+'k tris',
           renderer.info.memory.textures+' textures   '+renderer.info.memory.geometries+' meshes',
           performance.memory?'JS heap  '+Math.round(performance.memory.usedJSHeapSize/1048576)+' MB':''].join('\n')
       }
-    }else start=now
+    }else{start=now;samples=previousDraw=0}
     requestAnimationFrame(loop)
   }
   home()

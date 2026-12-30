@@ -10,6 +10,7 @@ __pycache__/
 .firebase/
 tools/.py/
 tools/.sound/
+tools/.studio/
 tools/*.tmp
 tools/motor.mp3
 tools/audition.wav

@@ -17,7 +17,7 @@ export function reflections(renderer,scene,player,tex){
     const compress=mat.onBeforeCompile
     mat.customProgramCacheKey=()=>isGlass?'tint':mat===player.orange?'paint':'carbon'
     mat.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{neonColor,probe:visible,flakes:{value:tex.aggregate},underglow:fx.f0,wetWeather:fx.storm})
+      Object.assign(shader.uniforms,{neonColor,probe:visible,flakes:{value:tex.finish},underglow:fx.f0,wetWeather:fx.storm})
       shader.vertexShader='varying vec3 local;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n local=position;')
       shader.fragmentShader=neonTint+'uniform float underglow; uniform vec3 wetWeather; uniform samplerCube probe; uniform sampler2D flakes; varying vec3 local;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>',`
@@ -27,8 +27,9 @@ export function reflections(renderer,scene,player,tex){
           float lod=${isGlass?'1.52':mat===player.orange?'1.93':'2.82'}+log2(float(textureSize(probe,0).x)/256.);
           vec3 surroundings=textureLod(probe,R,lod).rgb;
           surroundings/=1.+.47*max(surroundings.r,max(surroundings.g,surroundings.b));
-          float grain=texture2D(flakes,uvDust*1.08).r;
-          float patchy=texture2D(flakes,uvDust*.233).r;
+          vec3 coat=texture2D(flakes,uvDust*1.08).rgb;
+          float grain=coat.r;
+          float patchy=coat.g;
           float angle=pow(clamp(1.-abs(dot(V,normal)),0.,1.),3.);
           float lower=1.-smoothstep(.08,.68,local.y);
           float roadFilm=lower*smoothstep(.29,.77,patchy*.59+grain*.41)*wetWeather.x;
@@ -42,12 +43,10 @@ export function reflections(renderer,scene,player,tex){
           outgoingLight+=curbTint*line*(.032+.21*angle+.048*wet)*abs(R.x);
           // Clear-coat beads stay in object space. Fade the highlight out
           // before the drops shrink below a pixel in the chase view.
-          vec2 cell=uvDust*87.;
-          float fade=1.-smoothstep(.23,.95,length(fwidth(cell)));
-          vec2 rnd=fract(sin(vec2(dot(floor(cell),vec2(17.71,83.11)),dot(floor(cell),vec2(47.6,7.13))))*4365.1);
-          vec2 drop=fract(cell)-.5-(rnd-.5)*.54;
-          float bead=(1.-smoothstep(.06,.21,length(drop)))*smoothstep(.60,.98,rnd.y)*wet*fade;
-          outgoingLight+=bead*(.08+surroundings*.59)*smoothstep(-.12,.14,drop.y-drop.x);
+          float fade=1.-smoothstep(.22,.84,length(fwidth(uvDust))*130.);
+          float bead=(1.-smoothstep(.065,.205,coat.b))*smoothstep(.34,.76,patchy)*wet*fade;
+          float rim=clamp(.35+3.*(dFdy(coat.b)-dFdx(coat.b)),0.,1.);
+          outgoingLight+=bead*(.12+surroundings*.72)*rim;
           outgoingLight=mix(outgoingLight,vec3(.058,.049,.046),roadFilm*.42);
           outgoingLight+=neonTint(local.z)*underglow*.18*(1.-smoothstep(.075,.33,local.y));
           #include <opaque_fragment>

@@ -14,9 +14,17 @@ The following Objaverse vehicles are licensed under [CC BY 4.0](https://creative
 - 26 · [Tesla Model S](https://sketchfab.com/3d-models/tesla-model-s-05fc567cc4e644d5bd3098cb521ab609) by Sengchor
 - 30 - [BMW 4](https://sketchfab.com/3d-models/bmw-4-e2b5c8cdee764e1cadca5a7d6b1f4126) by Astral
 
+## Waterfront assets
+
+These [Poly Haven assets](https://polyhaven.com/license) are CC0. Astra uses the following adaptations.
+
+- [Overhead Crane](https://polyhaven.com/a/overhead_crane) by Timothy3D. Blender MCP imported the artist's 2K glTF. Astra compresses its mesh and maps, animates the winch and adds the pier and steel frame.
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02) and [Concrete](https://polyhaven.com/a/concrete) by Rob Tuytel, plus [Concrete Pavement 03](https://polyhaven.com/a/concrete_pavement_03) by Charlotte Baglioni. The wet road, facade and paver shaders use packed maps from the 4K color, OpenGL normal and roughness images.
+- [Shanghai Bund](https://polyhaven.com/a/shanghai_bund) by Greg Zaal. The light bake uses the 4K HDRI for spherical harmonics, specular reflections and the distant waterfront. [Filament](https://github.com/google/filament) provides cmgen. [Three Geospatial](https://github.com/takram-design-engineering/three-geospatial) and [Astronomy Engine](https://github.com/cosinekitty/astronomy) provide the moon position for a fixed night.
+
 ## Textures and lighting
 
-The road surface, microtexture, ice and track maps are generated with `tools/aggregate.py` and `tools/road.py`. The following art was made with built-in OpenAI image generation. The prompt descriptions summarize the intended appearance.
+The water and repair masks are generated offline. The 2K paint finish was baked with [Material Maker](https://github.com/RodZill4/material-maker) nodes including the Voronoi implementation based on work by Inigo Quilez. The following art was made with built-in OpenAI image generation. The prompt descriptions summarize the intended appearance.
 
 | File | Art direction |
 | --- | --- |
